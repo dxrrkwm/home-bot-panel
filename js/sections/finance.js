@@ -167,6 +167,23 @@ function today(d) {
     <div class="bar"><i class="${left < 0 ? "bad" : "good"}" style="width:${Math.min(100, 100 * spent / Math.max(1, d.budget))}%"></i></div>${till}</div>`;
 }
 
+// the plan: the shops near home and cafes within a month's limit, and how much less goes out than before
+function plan(d) {
+  const p = d.plan;
+  if (!p) return "";
+  const over = p.left < 0;
+  const saved = p.saved >= 0
+    ? `<b class="plus">${money(p.saved)} грн</b> <span class="muted">менше, ніж раніше · з ${esc(p.start)}</span>`
+    : `<b class="minus">${money(-p.saved)} грн</b> <span class="muted">більше, ніж раніше · з ${esc(p.start)}</span>`;
+  const left = over ? `<span class="minus">понад на ${money(-p.left)}</span>`
+    : p.days_left ? `лишилось ${money(p.left)} · ≈ ${money(p.left / p.days_left)}/день` : "";
+  return `<div class="card"><div class="line"><span>Під домом і кафе</span><span class="muted push">сьогодні ${money(p.food_today)} · норма ${money(p.norm)}</span></div>
+    <div class="gap"><span class="big">${money(p.month_food)}</span> <span class="muted">з ${money(p.month_limit)} за місяць</span></div>
+    <div class="bar"><i class="${over ? "bad" : "good"}" style="width:${Math.min(100, 100 * p.month_food / Math.max(1, p.month_limit))}%"></i></div>
+    <div class="muted gap">${left}</div>
+    <div class="gap">${saved}</div></div>`;
+}
+
 function month(d) {
   const top = d.cats.length ? d.cats[0][1] : 1;
   const cats = d.cats.map(([name, v]) => `<div class="cat" data-detail="cat:${esc(name)}" data-name="${esc(name)}">
@@ -247,7 +264,7 @@ function render(d) {
   $("[data-note]", fin).textContent = d.syncing ? "оновлюю виписку, ≈ 1–2 хв…" : (d.error ? "не оновилось · дані за " : "оновлено ") + d.upd;
   const body = $("[data-body]", fin);
   const days14 = `<div class="card"><div class="line"><span>14 днів</span><span class="muted" style="margin-left:auto">в середньому ${money(d.avg7)}/день</span></div>${chart(d.days, d.budget)}</div>`;
-  body.innerHTML = `<div class="pair">${cards(d)}</div>${today(d)}${d.till ? tillChart(d.till, Math.max(280, (body.clientWidth || 348) - 28)) : days14}${goals(d)}
+  body.innerHTML = `<div class="pair">${cards(d)}</div>${today(d)}${d.till ? tillChart(d.till, Math.max(280, (body.clientWidth || 348) - 28)) : days14}${plan(d)}${goals(d)}
     ${month(d)}${salary(d)}${goods(d.goods || [])}${tips(d.tips || [])}${operations(d)}`;
   $$("[data-detail]", body).forEach(el => el.onclick = () => openDetail(el.dataset.detail, el.dataset.name));
   $$(".till .hit", body).forEach(el => el.onclick = () => {
