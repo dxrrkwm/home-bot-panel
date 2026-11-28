@@ -24,6 +24,7 @@
 .till text { font-size: 11px; fill: var(--hint); }
 .till .ok { fill: var(--good); }
 .till .over { fill: var(--bad); }
+.till .plain { fill: var(--blue); opacity: .75; }
 .till .allowed { fill: rgba(159, 208, 242, .07); stroke: var(--blue); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
 .till .allowed.today { stroke-dasharray: none; opacity: 1; }
 .till .limit { stroke: var(--blue); stroke-width: 1; stroke-dasharray: 2 4; opacity: .5; }
@@ -39,6 +40,7 @@
 .tlegend .sq { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .tlegend .sq.ok { background: var(--good); }
 .tlegend .sq.over { background: var(--bad); }
+.tlegend .sq.plain { background: var(--blue); opacity: .75; }
 .tlegend .sq.allowed { border: 1px dashed var(--blue); }
 .forecast { font-size: 14px; line-height: 1.45; }
 .till .left { font-size: 10px; fill: var(--blue); }
