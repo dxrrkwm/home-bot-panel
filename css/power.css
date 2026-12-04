@@ -32,10 +32,12 @@ svg.ring text.temp { font-size: 11px; fill: var(--hint); }
 .track24 i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
 .track24 i.plan { border: 1px dashed var(--hint); opacity: .7; }
 .track24 i.fact { background: var(--bad); top: 3px; bottom: 3px; }
+.track24 i.gap { background: repeating-linear-gradient(135deg, var(--hint) 0 2px, transparent 2px 5px); opacity: .45; top: 3px; bottom: 3px; }
 .ticks { display: flex; justify-content: space-between; color: var(--hint); }
 .ticks b { font-weight: 400; font-size: 10px; }
 .legend { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; }
 .legend i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 .legend i.fact { background: var(--bad); }
 .legend i.plan { border: 1px dashed var(--hint); }
+.legend i.gap { background: repeating-linear-gradient(135deg, var(--hint) 0 2px, transparent 2px 5px); opacity: .6; }
 .plan-list { margin-top: 10px; }

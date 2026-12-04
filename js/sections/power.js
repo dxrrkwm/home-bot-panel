@@ -118,12 +118,12 @@ function battery(hist) {
       <text x="${w - 4}" y="${y(50) - 3}" text-anchor="end">50%</text></svg></div>`;
 }
 
-// one row per day: what the schedule said (outline) and what really happened (filled)
+// one row per day: what the schedule said (outline), what really happened (filled), no data (hatched)
 function outages(d) {
   const segs = (list, cls) => list.map(([a, b]) =>
     `<i class="${cls}" style="left:${a / 14.4}%;width:${Math.max(0.6, (b - a) / 14.4)}%"></i>`).join("");
   const rows = d.days.map(day => `<div class="day"><span>${DAYS[day.w]} ${day.d.slice(0, 2)}</span>
-    <div class="track24">${segs(day.plan, "plan")}${segs(day.off, "fact")}</div></div>`).join("");
+    <div class="track24">${segs(day.plan, "plan")}${segs(day.gap || [], "gap")}${segs(day.off, "fact")}</div></div>`).join("");
   const facts = [`${d.count} разів`, `${String(d.hours).replace(".", ",")} год без світла`];
   if (d.drain) facts.push(`станція −${String(d.drain).replace(".", ",")}%/год`);
   if (d.charge_rate) facts.push(`заряд +${d.charge_rate}%/год`);
@@ -131,7 +131,7 @@ function outages(d) {
   return `<div class="card"><div class="line"><span>Відключення</span><span class="muted push">7 днів</span></div>
     <div class="muted gap">${facts.join(" · ")}</div>
     <div class="days">${rows}<div class="day"><span></span><div class="ticks"><b>0</b><b>6</b><b>12</b><b>18</b><b>24</b></div></div></div>
-    <div class="legend muted"><span><i class="fact"></i>було</span><span><i class="plan"></i>за графіком</span></div></div>
+    <div class="legend muted"><span><i class="fact"></i>було</span><span><i class="plan"></i>за графіком</span>${d.days.some(day => (day.gap || []).length) ? '<span><i class="gap"></i>нема даних</span>' : ""}</div></div>
     <div class="card"><div class="line"><span>За графіком${d.group ? " · черга " + esc(d.group) : ""}</span></div>
     ${plan ? `<div class="plan-list">${plan}</div>` : '<div class="muted gap">відключень не заплановано</div>'}</div>`;
 }
