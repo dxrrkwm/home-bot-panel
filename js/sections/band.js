@@ -85,7 +85,7 @@ function activityCard(a, d) {
     a.pulse && `<span class="chip">♥ ${a.pulse.bpm} · ${ago(a.pulse.ago)}</span>`,
     a.rhr && `<span class="chip">у спокої ${a.rhr}</span>`,
     a.slept && `<span class="chip sl">сон ${hm(a.slept)}${a.score ? ` · ${a.score}` : ""}</span>`,
-    !d.sleeping && `<button class="chip go-sleep" data-mode="band:sleep">${icon("moon", 13)} Сплю</button>`,
+    (!d.sleeping || d.auto) && `<button class="chip go-sleep" data-mode="band:sleep">${icon("moon", 13)} Сплю</button>`,
   ].filter(Boolean).join("");
   return `<div class="card"><div class="act">
       <div class="act-side"><span class="muted">км</span><b>${String(a.km).replace(".", ",")}</b></div>
@@ -115,7 +115,7 @@ function stepsCard(a) {
 // when the laptop is untouched at night; waking up also ends it by itself
 function stateCard(d) {
   if (!d.sleeping) return "";
-  const note = d.auto ? "Ноут давно без руху, тож бот пише без звуку. Торкнешся ноута — звук повернеться."
+  const note = d.auto ? "Ноут давно без руху, тож бот пише без звуку. Посидиш за ноутом кілька хвилин — звук повернеться."
                       : "Бот пише без звуку, нагадування й таблетки чекають до «встав».";
   return `<div class="card"><div class="band-state"><span class="ico blue">${icon("moon")}</span>
       <div class="grow"><div class="h-title">${d.auto ? "Схоже, спиш" : "Спиш"} з ${d.sleeping} · ${hm(d.slept)}</div>
