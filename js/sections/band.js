@@ -44,20 +44,20 @@ function rings(a, size, center = "", sub = "") {
     ${big && sub ? `<text x="60" y="80" text-anchor="middle" class="u">${sub}</text>` : ""}</svg>`;
 }
 
+const clock = mins => `${Math.floor(mins / 60)}:${String(Math.round(mins % 60)).padStart(2, "0")}`;
+
+// home tile: steps big, the last sleep under it, a bar to the steps goal
 function renderCard(d) {
   const a = d.activity;
-  const parts = d.sleeping ? [`спиш з ${d.sleeping}`] : [
-    a && `${num(a.steps)} кроків`,
-    a?.pulse && `♥ ${a.pulse.bpm}`,
-    a?.slept && `сон ${hm(a.slept)}`,
-  ].filter(Boolean);
-  $("#bandCard").innerHTML = `<div class="head-row">${rings(a, 44, a ? short(a.steps) : "")}
-    <div class="grow"><div class="h-title">Браслет</div><div class="h-sub">${esc(parts.join(" · ") || "кроки, сон, зміни")}</div></div>
-    <div class="h-right">${icon("chevron", 18)}</div></div>`;
+  const sub = d.sleeping ? `спиш з ${d.sleeping}` : [a && "кроків", a?.slept && `сон ${clock(a.slept)}`].filter(Boolean).join(" · ");
+  $("#bandCard").innerHTML = `<div class="tile-label">Браслет</div>
+    <div class="tile-num">${a ? num(a.steps) : "—"}</div><div class="tile-sub">${esc(sub || "кроки, сон, зміни")}</div>
+    ${a ? `<div class="bar"><i class="good" style="width:${Math.min(100, 100 * a.steps / a.goal)}%"></i></div>` : ""}`;
 }
 
 export function mount(home) {
-  home.insertAdjacentHTML("beforeend", `<div class="card tap" id="bandCard">${head("watch", "Браслет", "…")}</div>`);
+  home.insertAdjacentHTML("beforeend", `<div class="card tap" id="bandCard" style="--glow:rgba(127, 196, 245, .55)">
+    <div class="tile-label">Браслет</div><div class="tile-num">—</div><div class="tile-sub">${loading}</div></div>`);
   $("#bandCard").onclick = openBand;
   ready.then(async () => {
     const cached = await last("band", "48h").catch(() => null);
@@ -82,7 +82,7 @@ function activityCard(a, d) {
   if (!a) return "";
   const left = Math.max(0, a.goal - a.steps);
   const chips = [
-    a.pulse && `<span class="chip">♥ ${a.pulse.bpm} · ${ago(a.pulse.ago)}</span>`,
+    a.pulse && `<span class="chip">пульс ${a.pulse.bpm} · ${ago(a.pulse.ago)}</span>`,
     a.rhr && `<span class="chip">у спокої ${a.rhr}</span>`,
     a.slept && `<span class="chip sl">сон ${hm(a.slept)}${a.score ? ` · ${a.score}` : ""}</span>`,
     (!d.sleeping || d.auto) && `<button class="chip go-sleep" data-mode="band:sleep">${icon("moon", 13)} Сплю</button>`,
@@ -145,7 +145,7 @@ function week(d) {
   const ticks = [0, 6, 12, 18, 24].map(h => `<span style="left:${100 * h / 24}%">${h}</span>`).join("");
   return `<div class="card"><div class="line"><span>Сон і зміни</span><span class="muted push">±7 днів</span></div>
     <div class="tl-row"><span></span><div class="tl-ticks">${ticks}</div></div>${rows.join("")}
-    <div class="legend"><span><b class="dot ph-deep"></b>сон</span><span><b class="dot ph-rem"></b>дрімота</span><span><b class="dot work"></b>зміна</span></div></div>`;
+    <div class="legend"><span><b class="ldot ph-deep"></b>сон</span><span><b class="ldot ph-rem"></b>дрімота</span><span><b class="ldot work"></b>зміна</span></div></div>`;
 }
 
 // a month of shifts: green = the main shift with its hours, blue = extra hours, moon = night shift
@@ -173,7 +173,7 @@ function calendar(d) {
       <span class="grow center">${MONTHS[first.getMonth()]} ${first.getFullYear()}</span>
       <button class="icon-btn" data-month="1">${icon("chevron", 18)}</button></div>
     <div class="cal">${week}${cells.join("")}</div>
-    <div class="legend cal-legend"><span><b class="dot work"></b>зміна</span><span>${icon("moon", 12)}нічна</span>
+    <div class="legend cal-legend"><span><b class="ldot work"></b>зміна</span><span>${icon("moon", 12)}нічна</span>
       <span><b class="x">+1</b>допка, год</span></div>
     ${selected ? editor(d) : `<div class="muted gap">Тапни день, щоб змінити. Графік на місяць — CSV з таблиці infocus у чат бота, допку — «допка 21.12 9-21».</div>`}</div>`;
 }

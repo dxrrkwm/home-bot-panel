@@ -32,7 +32,7 @@
 .till .bill { fill: var(--pink); font-size: 10px; }
 .till .now { fill: var(--text); font-weight: 600; }
 .till .weekend { fill: var(--pink); opacity: .8; }
-.till .pay { font-size: 14px; }
+.till .pay { font-size: 11px; font-weight: 600; fill: var(--pink); }
 .pace { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 12px; }
 .pace.ahead { background: rgba(121, 217, 138, .14); color: var(--good); }
 .pace.behind { background: rgba(255, 116, 108, .14); color: var(--bad); }

@@ -1,6 +1,7 @@
 import { send, request, on, ready } from "../bus.js";
 import { icon } from "../icons.js";
 import { $, $$, head, toast } from "../ui.js";
+import { haptic } from "../tg.js";
 import { ask } from "./answer.js";
 import { openList } from "./remlist.js";
 
@@ -16,18 +17,17 @@ on("mute", d => {
   const card = $("#reminders");
   if (!card) return;
   card.classList.toggle("muted-on", Boolean(until));
-  $("#muteText").textContent = until
-    ? `Тиша до ${until.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} — потім прийде все, що чекало`
-    : "Тиша: нагадування й таблетки почекають";
+  const time = until?.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+  $("#muteText").textContent = until ? `Тиша до ${time} — потім прийде все, що чекало` : "Нагадування й таблетки почекають і прийдуть після";
   $("#muteOff").hidden = !until;
-  $("[data-sub]", card).textContent = until ? "🔕 тиша" : "";
+  $("[data-sub]", card).textContent = until ? `тиша до ${time}` : "";
 });
 
 export function mount(home) {
-  home.insertAdjacentHTML("beforeend", `<div class="card" id="reminders">
-    ${head("bell", "Нагадування", "", "", "pink")}
-    <div class="line"><input type="text" id="what" placeholder="Що нагадати?"></div>
-    <div class="muted gap">Коли</div>
+  home.insertAdjacentHTML("beforeend", `<div class="card" id="reminders" style="--glow:rgba(245, 198, 214, .45)">
+    ${head("bell", "Нагадування", "", `<button class="link" id="remList">Мої${icon("chevron", 16)}</button>`, "pink")}
+    <div class="ask"><input type="text" id="what" placeholder="Що нагадати?" enterkeyhint="send">
+      <button id="remind" aria-label="Нагадати">${icon("arrowUp", 20)}</button></div>
     <div class="chips gap">
       ${SOON.map(s => `<button data-in="${s}" class="${s === "30 хв" ? "on" : ""}">${s}</button>`).join("")}
       <button data-in="">о…</button>
@@ -36,22 +36,22 @@ export function mount(home) {
       <input type="text" id="at" inputmode="numeric" placeholder="20:00" maxlength="5">
       <div class="chips"><button id="tomorrow">завтра</button></div>
     </div>
-    <div class="muted gap">Повтор, поки не натиснеш «Зроблено»</div>
-    <div class="chips gap">
-      ${REPEAT.map(([v, label]) => `<button data-every="${v}" class="${v === REPEAT_DEFAULT ? "on" : ""}">${label}</button>`).join("")}
+    <button class="link fold gap" id="repeatFold">${icon("chevron", 14)}<span id="repeatText"></span></button>
+    <div id="repeatBox" hidden>
+      <div class="chips">
+        ${REPEAT.map(([v, label]) => `<button data-every="${v}" class="${v === REPEAT_DEFAULT ? "on" : ""}">${label}</button>`).join("")}
+      </div>
+      <div class="line gap" id="everyLine" hidden>
+        <input type="text" id="every" inputmode="numeric" placeholder="кожні … хв" maxlength="3">
+      </div>
     </div>
-    <div class="line gap" id="everyLine" hidden>
-      <input type="text" id="every" inputmode="numeric" placeholder="кожні … хв" maxlength="3">
+    <div class="foot gap">
+      <button data-ask="💊 Таблетки" data-title="Таблетки">${icon("pill", 15)} Таблетки</button>
+      <button data-mute-open>${icon("bellOff", 15)} Тиша</button>
     </div>
-    <div class="line gap"><button class="main" id="remind">Нагадати</button></div>
-    <div class="chips gap">
-      <button id="remList">${icon("list", 16)} Мої нагадування</button>
-      <button data-ask="💊 Таблетки" data-title="Таблетки">${icon("pill", 16)} Таблетки</button>
-    </div>
-    <div class="mute gap">
-      <div class="line"><span class="mute-ico">${icon("bellOff", 16)}</span>
-        <span class="grow" id="muteText">Тиша: нагадування й таблетки почекають</span>
-        <button class="fix" id="muteOff" hidden>Зняти</button></div>
+    <div id="muteBox" class="gap" hidden>
+      <div class="line"><span class="grow muted" id="muteText">Нагадування й таблетки почекають і прийдуть після</span>
+        <button class="fix" id="muteOff" hidden>Зняти тишу</button></div>
       <div class="chips gap">
         ${MUTE.map(([arg, label]) => `<button data-mute="${arg}">${label}</button>`).join("")}
         <button data-mute="">свій…</button>
@@ -65,9 +65,21 @@ export function mount(home) {
   const root = $("#reminders");
   let when = "30 хв", tomorrow = false, every = REPEAT_DEFAULT;
 
+  const fold = (button, box) => {
+    box.hidden = !box.hidden;
+    button.classList.toggle("open", !box.hidden);
+  };
+  const repeatText = () => $("#repeatText").textContent = every === "0" ? "Без повтору"
+    : every ? `Повтор кожні ${REPEAT.find(([v]) => v === every)[1]}` : "Повтор: свій";
+  repeatText();
+  $("#repeatFold").onclick = () => fold($("#repeatFold"), $("#repeatBox"));
+  $("[data-mute-open]", root).onclick = () => fold($("[data-mute-open]", root), $("#muteBox"));
+
   $$("[data-every]", root).forEach(b => b.onclick = () => {
     $$("[data-every]", root).forEach(x => x.classList.toggle("on", x === b));
+    haptic("select");
     every = b.dataset.every;
+    repeatText();
     $("#everyLine").hidden = every !== "";
     if (every === "") $("#every").focus();
   });
@@ -81,6 +93,7 @@ export function mount(home) {
 
   $$("[data-in]", root).forEach(b => b.onclick = () => {
     $$("[data-in]", root).forEach(x => x.classList.toggle("on", x === b));
+    haptic("select");
     when = b.dataset.in;
     $("#atLine").hidden = Boolean(when);
     if (!when) $("#at").focus();
@@ -106,6 +119,7 @@ export function mount(home) {
     send(`нагадай ${at} ${what}${rep}`, d => toast(d.text.split("\n")[0]));
     $("#what").value = "";
   };
+  $("#what").onkeydown = e => e.key === "Enter" && $("#remind").click();
   $("#remList").onclick = openList;
 
   const mute = arg => send("тиша " + arg, d => { toast(d.text.split("\n")[0]); request("mute-state"); });

@@ -19,6 +19,8 @@ const latest = {};   // last data of each kind, retained ones come right after c
 const waiting = {};  // command id -> callback for the bot answer
 let client = null;
 let onError = () => {};
+let onLink = () => {};
+let viaNtfy = false;
 let opened;
 // resolves when answers can be received, earlier ones would be lost
 export const ready = new Promise(resolve => opened = resolve);
@@ -30,6 +32,11 @@ export function on(kind, fn) {
 // how to show failures, set once by main.js
 export function onFailure(fn) {
   onError = fn;
+}
+
+// broker link up or down, for the "no link" strip
+export function onStatus(fn) {
+  onLink = fn;
 }
 
 export const failed = data => FAILED.test(data.text.split("\n")[0]);
@@ -103,7 +110,15 @@ async function deliver(kind, text) {
 
 function listenNtfy() {
   const es = new EventSource(`https://ntfy.sh/${topic}d/sse`);
-  es.onopen = () => opened();
+  es.onopen = () => {
+    viaNtfy = true;
+    onLink(true);
+    opened();
+  };
+  es.onerror = () => {
+    viaNtfy = false;
+    if (!viaMqtt()) onLink(false);
+  };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.event === "message") deliver(m.title, m.message);
@@ -117,7 +132,9 @@ export function listen() {
   client = window.mqtt.connect(BROKER, { clientId: "panel-" + crypto.randomUUID().slice(0, 8), reconnectPeriod: 3000 });
   client.on("connect", () => {
     clearTimeout(fallback);
+    onLink(true);
     client.subscribe(`hb/${topic}/d/#`, { qos: 1 }, () => opened());
   });
+  client.on("offline", () => onLink(viaNtfy));
   client.on("message", (t, payload) => deliver(t.split("/").pop(), payload.toString()));
 }

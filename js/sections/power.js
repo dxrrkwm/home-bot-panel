@@ -53,20 +53,29 @@ function stationLine(d) {
   return "станція нічого не живить";
 }
 
+// the glow of the power cards: blue with power, red without, none when unknown
+const GLOW = { ok: "rgba(127, 196, 245, .75)", off: "rgba(255, 138, 128, .8)" };
+
 // home card: one look tells if there is power and how long the station lasts
 function renderCard(d) {
-  const h = headline(d), s = d.station;
-  $("#powerCard").innerHTML = `<div class="head-row">${ring(s?.online ? s.pct : null, h.cls, 44)}
-    <div class="grow"><div class="h-title state ${h.cls}">${h.text}${h.cls === "off" && h.sub ? ` · ${h.sub}` : ""}</div>
-    <div class="h-sub">${esc(s?.online && s.mode === "supply" ? `все від станції · вистачить ≈ ${hm(d.est)}` : stationLine(d))}</div></div><div class="h-right">${icon("chevron", 18)}</div></div>`;
+  const h = headline(d), s = d.station, on = s?.online;
+  const card = $("#powerCard");
+  card.style.setProperty("--glow", GLOW[h.cls] || "transparent");
+  const sub = on && s.mode === "supply" ? `все від станції · вистачить ≈ ${hm(d.est)}` : stationLine(d);
+  const meta = on ? `<div class="power-meta"><div><span>вхід</span><b>${s.in} Вт</b></div><div><span>вихід</span><b>${s.out} Вт</b></div>
+      ${s.temp != null ? `<div><span>t°</span><b>${s.temp}°</b></div>` : ""}<div class="push">${icon("chevron", 18)}</div></div>` : "";
+  card.innerHTML = `<div class="power-top"><div class="grow"><div class="power-state ${h.cls}">${h.text}${h.cls === "off" && h.sub ? ` · ${h.sub}` : ""}</div>
+      <div class="h-sub">${esc(sub)}</div></div>
+      <div class="power-pct">${on ? s.pct : "—"}<small>%</small></div></div>
+    ${on ? `<div class="bar ${h.cls}"><i style="width:${s.pct}%"></i></div>` : ""}${meta}`;
 }
 
 function flow(d) {
   const s = d.station, on = s?.online;
   return `<div class="flow">
-    <div class="flow-side"><span class="muted">з розетки</span><b>${on ? s.in : "—"} <small>W</small></b></div>
+    <div class="flow-side"><span class="muted">з розетки</span><b>${on ? s.in : "—"} <small>Вт</small></b></div>
     ${ring(on ? s.pct : null, headline(d).cls, 132, on ? s.temp : null)}
-    <div class="flow-side"><span class="muted">віддає</span><b>${on ? s.out : "—"} <small>W</small></b></div></div>
+    <div class="flow-side"><span class="muted">віддає</span><b>${on ? s.out : "—"} <small>Вт</small></b></div></div>
     <div class="center muted">${esc(stationLine(d))}</div>`;
 }
 
@@ -143,7 +152,7 @@ function render(d) {
   if (!isOpen("power")) return;
   const h = headline(d);
   $("[data-note]", el).textContent = "оновлено " + d.upd;
-  body.innerHTML = `<div class="card">
+  body.innerHTML = `<div class="card" style="--glow:${GLOW[h.cls] || "transparent"}">
       <div class="state big-state ${h.cls}">${h.text}</div>${h.sub ? `<div class="muted center">${esc(h.sub)}</div>` : ""}
       ${flow(d)}${chips(d)}
       ${d.error && d.station && !d.station.online ? `<div class="muted center gap">${esc(d.error)}</div>` : ""}</div>
@@ -174,8 +183,8 @@ export async function openPower() {
 }
 
 export function mount(home) {
-  home.insertAdjacentHTML("beforeend", `<div class="card tap" id="powerCard">
-    <div class="head-row"><span class="ico">${icon("zap")}</span><div class="grow muted">${loading}</div></div></div>`);
+  home.insertAdjacentHTML("beforeend", `<div class="card tap power-card" id="powerCard">
+    <div class="power-top"><div class="grow"><div class="power-state">Живлення</div>${loading}</div></div></div>`);
   $("#powerCard").onclick = openPower;
   on("station", render);
   // show the last known state at once, then ask the bot for a fresh one

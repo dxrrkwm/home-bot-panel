@@ -1,5 +1,5 @@
 import { request, on, last, ready, connected } from "../bus.js";
-import { $, $$, esc, money, loading, screen, open, isOpen, toast, busy, head } from "../ui.js";
+import { $, $$, esc, money, loading, screen, open, isOpen, toast, busy } from "../ui.js";
 
 // manual refresh also pulls a fresh monobank statement
 const fin = screen("finance", "Фінанси", { refresh: () => request("fin-panel:force") });
@@ -22,19 +22,28 @@ on("fin", data => {
   if (isOpen("finance")) render(data);
 });
 
-// home card: today against the daily budget
+// home tile: what can still be spent today, and how far it is to the salary
 function renderCard(d) {
-  const spent = d.days[d.days.length - 1][1], over = spent > d.budget, a = d.allow;
-  $("[data-sub]", $("#finCard")).textContent = a && !a.per_day
-    ? `сьогодні ${money(spent)} · вільних до ЗП нема${a.free_now < 0 ? `, бракує ${money(-a.free_now)}` : ""}`
-    : a ? `сьогодні ${money(spent)} з ${money(d.budget)} · до ЗП ${a.days} дн`
-    : `сьогодні ${money(spent)} з ${d.budget} грн · місяць ${money(d.mspent)}`;
-  $("#finBar").innerHTML = d.budget ? `<i class="${over ? "bad" : "good"}" style="width:${Math.min(100, 100 * spent / d.budget)}%"></i>` : "";
+  const spent = d.days[d.days.length - 1][1], a = d.allow, left = d.budget - spent;
+  const card = $("#finCard");
+  let label, value, sub;
+  if (a && !a.per_day) {
+    [label, value, sub] = ["Вільних до ЗП", "нема", a.free_now < 0 ? `бракує ${money(-a.free_now)} грн` : `сьогодні ${money(spent)} грн`];
+  } else if (left >= 0) {
+    [label, value, sub] = ["Сьогодні можна", money(left), `грн${a ? ` · до ЗП ${a.days} дн` : ""}`];
+  } else {
+    [label, value, sub] = ["Сьогодні понад", money(-left), `грн${a ? ` · до ЗП ${a.days} дн` : ""}`];
+  }
+  const over = left < 0 || (a && !a.per_day);
+  card.style.setProperty("--glow", over ? "rgba(255, 138, 128, .55)" : "rgba(134, 214, 154, .5)");
+  card.innerHTML = `<div class="tile-label">${label}</div><div class="tile-num ${over ? "minus" : ""}">${value}</div>
+    <div class="tile-sub">${sub}</div>
+    ${d.budget ? `<div class="bar"><i class="${spent > d.budget ? "bad" : "good"}" style="width:${Math.min(100, 100 * spent / d.budget)}%"></i></div>` : ""}`;
 }
 
 export function mount(home) {
   home.insertAdjacentHTML("beforeend", `<div class="card tap" id="finCard">
-    ${head("wallet", "Фінанси", "…", undefined, "green")}<div class="bar" id="finBar"></div></div>`);
+    <div class="tile-label">Фінанси</div><div class="tile-num">—</div><div class="tile-sub">${loading}</div></div>`);
   $("#finCard").onclick = openFinance;
   // only the cached summary here: asking the bot would start a bank sync on every panel open
   ready.then(async () => {
@@ -85,7 +94,7 @@ function tip(d, t) {
   if (d.when === "past" && !t.per_day) return `${day}: витратив ${money(d.spent)} грн`;
   if (d.when === "past") return `${day}: витратив ${money(d.spent)} грн — ${d.spent > t.per_day ? `понад ${money(t.per_day)} на ${money(d.spent - t.per_day)}` : "в межах"}`;
   if (d.when === "today") return `Сьогодні витратив ${money(d.spent)}, ${t.per_day ? `ще можна ${money(Math.max(t.per_day - d.spent, 0))}` : "вільних до ЗП нема"}. Якщо далі як цього тижня — після сьогодні ${left(d.left)}`;
-  if (d.when === "pay") return `${day}: зарплата 💼. Якщо так і далі — до неї ${left(t.end)}`;
+  if (d.when === "pay") return `${day}: зарплата. Якщо так і далі — до неї ${left(t.end)}`;
   return `${day}: якщо витрачати ≈ ${money(t.avg)}/день, на кінець дня ${left(d.left)}` + (d.bill ? ` (${d.bill[0]} −${money(d.bill[1])} уже враховано)` : "");
 }
 
@@ -107,12 +116,11 @@ export function tillChart(t, w = 320) {
       out += d.spent ? box(i, d.spent, kind(d.spent)) : `<rect x="${cx(i) - bw / 2}" y="${h - bottom - 2}" width="${bw}" height="2" rx="1" class="ok"/>`;
       if (d.spent && (col >= 22 || d.spent > t.per_day)) out += `<text x="${cx(i)}" y="${y(d.spent) - 4}" text-anchor="middle" class="val">${d.spent >= 1000 ? (d.spent / 1000).toFixed(1).replace(".", ",") + "к" : d.spent}</text>`;
     }
-    if (d.bill) out += `<text x="${cx(i)}" y="${y(t.per_day) - 34}" text-anchor="middle" class="bill">🏠</text>
-      <text x="${cx(i)}" y="${y(t.per_day) - 21}" text-anchor="middle" class="bill">−${Math.round(d.bill[1] / 1000)}к</text>`;
+    if (d.bill) out += `<text x="${cx(i)}" y="${y(t.per_day) - 21}" text-anchor="middle" class="bill">−${Math.round(d.bill[1] / 1000)}к</text>`;
     const lastNext = i === n - 2;
     if (d.left != null && d.when !== "today" && (col >= 24 || i % 2 === n % 2 || lastNext)) out += `<text x="${cx(i)}" y="${y(t.per_day) - 6}" text-anchor="middle" class="left ${d.left < 0 ? "neg" : ""}">${short(d.left)}</text>`;
     out += `<rect x="${i * col}" y="0" width="${col}" height="${h}" class="hit" data-tip="${esc(tip(d, t))}"/>`;
-    if (d.when === "pay") out += `<text x="${cx(i)}" y="${h - bottom - 6}" text-anchor="middle" class="pay">💼</text>`;
+    if (d.when === "pay") out += `<text x="${cx(i)}" y="${h - bottom - 6}" text-anchor="middle" class="pay">ЗП</text>`;
     const label = d.when === "today" ? "сьогодні" : d.d.slice(0, 2);
     const show = d.when === "today" || d.when === "pay" || (col >= 20 || i % 2 === 0) && (col >= 40 || Math.abs(i - now) !== 1);
     return out + (show ? `<text x="${cx(i)}" y="${h - 6}" text-anchor="middle" class="${d.when === "today" ? "now" : d.w > 4 ? "weekend" : ""}">${label}</text>` : "");
@@ -136,9 +144,9 @@ export function tillChart(t, w = 320) {
 
 function cards(d) {
   return d.cards.map(c => c.lim
-    ? `<div class="card"><div class="muted">⚫ ${esc(c.n)} · борг</div><div class="big">${money(c.debt)}</div>
+    ? `<div class="card"><div class="muted">${esc(c.n)} · борг</div><div class="big">${money(c.debt)}</div>
        <div class="bar"><i class="bad" style="width:${100 * c.debt / c.lim}%"></i></div><div class="muted">з ${money(c.lim)}</div></div>`
-    : `<div class="card"><div class="muted">⚪ ${esc(c.n)}</div><div class="big">${money(c.bal)}</div><div class="muted">грн</div></div>`).join("");
+    : `<div class="card"><div class="muted">${esc(c.n)}</div><div class="big">${money(c.bal)}</div><div class="muted">грн</div></div>`).join("");
 }
 
 // today against what is left till the salary: the white card minus the bills before payday and the goals, per day
@@ -203,14 +211,14 @@ function items(list, amountClass) {
 
 function goods(list) {
   if (!list.length) return "";
-  return `<div class="card"><div class="line"><span>✅ Що добре — тримай так</span><span class="muted" style="margin-left:auto">30 днів</span></div>
+  return `<div class="card"><div class="line"><span>Що добре — тримай так</span><span class="muted" style="margin-left:auto">30 днів</span></div>
     ${items(list, "plus")}</div>`;
 }
 
 function tips(list) {
   if (!list.length) return "";
   const save = list.reduce((n, t) => n + t.save, 0);
-  return `<div class="card"><div class="line"><span>💡 Зайве і як краще</span><span class="muted" style="margin-left:auto">30 днів</span></div>
+  return `<div class="card"><div class="line"><span>Зайве і як краще</span><span class="muted" style="margin-left:auto">30 днів</span></div>
     ${save ? `<div class="save">Можна зберегти <b class="plus">≈ ${money(save)} грн/міс</b> — це ${money(save * 12)} на рік</div>` : ""}
     ${items(list, "muted")}</div>`;
 }
@@ -224,11 +232,11 @@ function goals(d) {
     const pace = g.month == null ? "темп з'явиться за кілька днів"
       : debt ? (g.month > 0 ? `−${money(g.month)} за місяць` : g.month < 0 ? `+${money(-g.month)} боргу за місяць` : "за місяць без змін")
       : g.month > 0 ? `+${money(g.month)} за 30 днів` : "за 30 днів нічого";
-    const when = g.bal === 0 && debt ? "закрито 🎉"
+    const when = g.bal === 0 && debt ? "закрито"
       : g.eta ? `у такому темпі — ${esc(g.eta)}` : g.month > 0 ? "" : "поки без прогнозу";
     const need = g.deadline ? `<div class="goal-need ${g.late ? "late" : "ok"}">до ${esc(g.deadline)} треба ≈ ${money(g.need)}/міс${g.late ? ` · зараз ${money(Math.max(g.month, 0))}` : " · встигаєш"}</div>` : "";
     return `<div class="goal">
-      <div class="line"><span>${debt ? "⚫ " : "🎯 "}${esc(g.n)}</span>
+      <div class="line"><span>${esc(g.n)}</span>
         <span class="push">${debt ? `борг <b>${money(g.bal)}</b>` : `<b>${money(g.bal)}</b> <span class="muted">/ ${money(g.goal)}</span>`}</span></div>
       <div class="bar"><i class="${debt ? (done > 0.5 ? "good" : "bad") : "good"}" style="width:${Math.max(2, 100 * done)}%"></i></div>
       <div class="muted">${pace}${when ? " · " + when : ""}</div>${need}</div>`;
@@ -240,7 +248,7 @@ function goals(d) {
 function jars(d) {
   if (!d.jars.length) return "";
   return `<div class="card"><div>Банки</div>${d.jars.map(j => `<div class="gap">
-    <div class="line"><span>🫙 ${esc(j.n)}</span><span class="muted" style="margin-left:auto">${money(j.bal)}${j.goal ? " / " + money(j.goal) : ""}</span></div>
+    <div class="line"><span>${esc(j.n)}</span><span class="muted" style="margin-left:auto">${money(j.bal)}${j.goal ? " / " + money(j.goal) : ""}</span></div>
     ${j.goal ? `<div class="bar"><i style="width:${Math.min(100, 100 * j.bal / j.goal)}%"></i></div>` : ""}</div>`).join("")}</div>`;
 }
 

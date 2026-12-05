@@ -1,16 +1,17 @@
-import { tg } from "./tg.js";
+import { tg, haptic } from "./tg.js";
 import { icon } from "./icons.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const money = n => Math.round(n).toLocaleString("uk-UA").replace(/,/g, " ");
-export const loading = '<span class="spin">⟳</span> завантажую…';
+export const loading = '<span class="loading">завантажую…</span>';
 
 export function toast(text, error = false) {
   const el = $("#toast");
   el.textContent = text;
   el.classList.toggle("error", error);
+  if (error) haptic("error");
   el.classList.add("show");
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.remove("show"), error ? 3500 : 2200);
@@ -61,12 +62,18 @@ export function open(id) {
 
 export function back() {
   if (stack.length > 1) stack.pop();
-  show();
+  show("leave");
 }
 
-function show() {
+function show(motion = "enter") {
   const { id, y } = top();
-  $$(".screen").forEach(s => s.hidden = s.id !== id);
+  $$(".screen").forEach(s => {
+    s.hidden = s.id !== id;
+    s.classList.remove("enter", "leave");
+  });
+  const el = $("#" + id);
+  void el.offsetWidth;  // restart the animation
+  el.classList.add(motion);
   stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
   window.scrollTo(0, y);
 }

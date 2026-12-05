@@ -11,10 +11,16 @@ Static page on GitHub Pages, no build step.
 
 ## Design
 
-- Home is a column of cards. Each card shows the state at a glance (icon, title, one line, maybe a bar)
-  and opens its own screen on tap. The lamp is the exception: it is used most, so its controls live on the card.
-- One look everywhere: Telegram theme colors, pastel blue and pink accents, [Lucide](https://lucide.dev) icons
-  from `js/icons.js`, cards 18px, controls 12px, switches and segmented controls instead of rows of buttons.
+- Dark only, its own colors (Telegram's header and bottom bar are painted to match): a deep blue-black ground,
+  cards a step lighter with a hairline edge. Pastel blue is the main accent, soft pink the second.
+  Tokens are at the top of `css/base.css`, the font is Onest (self-hosted in `fonts/`, Cyrillic and Latin).
+- Home, top to bottom: power (state, the station's charge, watts), the lamp with its controls, band and money as two tiles,
+  reminders (repeat and silence open on tap), then prices and system status as rows of one card.
+- The state light: a home card can glow softly in its corner, the color is live state set as `--glow`
+  (the lamp glows in its own color, power blue or red, money green or red).
+- Each card shows the state at a glance and opens its own screen on tap; screens slide in, presses scale a little,
+  everything still with `prefers-reduced-motion`. [Lucide](https://lucide.dev) icons from `js/icons.js`, no emoji in the ui.
+- No link to the broker: a strip on top says the data is the last known. Failed commands: a red toast and an error haptic.
 - Screens have a back button and, where data comes from the bot, a refresh button. Automatic refresh stays rare
   (power: every 30 s while open, finance: on open if the statement is older than 15 min).
 
@@ -22,11 +28,11 @@ Static page on GitHub Pages, no build step.
 
 ```
 index.html            shell, loads css and js/main.js
-css/base.css          design tokens and shared components: cards, card head, switch, segmented, chips, bars
+css/base.css          design tokens, font, shared components: cards, tiles, card head, switch, segmented, chips, ranges, bars
 css/finance.css       finance screens
 css/power.css         power screen
 css/prices.css        snack prices screen
-js/main.js            entry point, list of home cards
+js/main.js            entry point, home layout, the no-link strip
 js/icons.js           the icon set
 js/tg.js              telegram webapp helpers
 js/bus.js             transport: send commands, receive answers
@@ -42,7 +48,7 @@ Data comes from the bot on request `station-panel` (`station-panel:force` skips 
 `sections/prices.js`: energy drinks 0.5 and bars at Silpo and Novus, cheapest first; `prices-panel`,
 `prices-panel:force` checks the shops again.
 
-A new feature is a new file in `js/sections/` with `mount(home)`, plus one line in `SECTIONS` in `main.js`.
+A new feature is a new file in `js/sections/` with `mount(home)`, plus its place in `LAYOUT` in `main.js`.
 Sections with their own screen create it with `screen(id, title, { refresh })` and open it with `open(id)`.
 
 GitHub Pages and the Telegram webview cache files for 10 minutes. `index.html` adds `?v=<panel_version>`

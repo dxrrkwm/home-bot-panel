@@ -31,7 +31,7 @@ function phases(s) {
   if (!total) return "";
   const bar = PHASES.map(([k]) => s[k] ? `<i class="ph-${k}" style="width:${100 * s[k] / total}%"></i>` : "").join("");
   const legend = PHASES.filter(([k]) => s[k]).map(([k, name]) =>
-    `<span><b class="dot ph-${k}"></b>${name} ${hm(s[k])}</span>`).join("");
+    `<span><b class="ldot ph-${k}"></b>${name} ${hm(s[k])}</span>`).join("");
   return `<div class="phases">${bar}</div><div class="legend">${legend}</div>`;
 }
 
