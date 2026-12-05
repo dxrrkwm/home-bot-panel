@@ -1,0 +1,46 @@
+/* vacancies: one card per job, the letter unfolds inside the card itself, done cards fold away */
+.jobs-count { color: var(--pink); font-size: 13px; margin-right: 4px; }
+
+.job h3 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.job-top { display: flex; gap: 12px; align-items: flex-start; }
+.job-top .muted { margin-top: 3px; }
+.job .pay { flex: none; font-weight: 600; color: var(--green); font-size: 15px; padding-top: 1px; }
+.job .pay.none { color: var(--hint); font-weight: 400; font-size: 13px; padding-top: 3px; }
+.job-where { margin-top: 8px; }
+
+.tags, .stack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tag { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: rgba(169, 212, 245, .1); color: var(--blue); }
+.tag.warn { background: rgba(243, 213, 155, .12); color: var(--amber); }
+.stack span { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: var(--btn); color: #c4cada; }
+.before { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--pink); }
+
+.job-acts { display: flex; gap: 8px; margin-top: 14px; }
+.job-acts button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 8px; }
+.job-acts button.main { flex: 1.4; width: auto; }
+.job-acts .icon-btn { flex: none; width: 44px; height: auto; border-radius: var(--r-ctl); color: var(--hint); }
+
+/* the letter: folded to zero rows, opens in place when he taps "Відгукнутись" */
+.letter-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .38s var(--ease-out); }
+.letter-in { min-height: 0; overflow: hidden; }
+.job.open .letter-wrap { grid-template-rows: 1fr; }
+.job.open [data-closed] { display: none; }
+.letter { margin-top: 14px; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--bg); border: 1px solid var(--line);
+          white-space: pre-wrap; font-size: 13px; line-height: 1.55; color: #cfd5e2; max-height: 260px; overflow: auto;
+          user-select: text; -webkit-user-select: text; }
+.letter-in > button.main { margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+.job.leaving { animation: job-out .3s var(--ease-out) forwards; }
+@keyframes job-out { to { opacity: 0; transform: translateX(-24px); filter: blur(2px); } }
+
+.empty .muted { margin-top: 4px; }
+.jobs-h { font-size: 13px; font-weight: 500; color: var(--hint); margin: 22px 4px 8px; }
+.one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-row[data-url] { cursor: pointer; }
+.refused { color: var(--bad); font-size: 12px; flex: none; }
+.fold { margin: 14px 4px 6px; }
+.hidden-list { padding: 4px 0 8px; }
+.hidden-list button { color: var(--hint); }
+.hidden-list button .icon { opacity: .7; }
+
+.letter::-webkit-scrollbar { width: 6px; }
+.letter::-webkit-scrollbar-thumb { background: var(--raised); border-radius: 3px; }
