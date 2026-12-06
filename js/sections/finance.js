@@ -1,284 +1,565 @@
+// money till the next pay: what is free, the bills before it, who owes me, the credit card, the week and the month.
+// everything the bot counts by is edited here too: pay windows, bills, rules, loans, alerts, the kind of any operation
 import { request, on, last, ready, connected } from "../bus.js";
+import { confirm, haptic } from "../tg.js";
 import { $, $$, esc, money, loading, screen, open, isOpen, toast, busy } from "../ui.js";
+import { icon } from "../icons.js";
 
-// manual refresh also pulls a fresh monobank statement
-const fin = screen("finance", "Фінанси", { refresh: () => request("fin-panel:force") });
-const detail = screen("detail", "");
+const fin = screen("finance", "Гроші", { refresh: () => request("fin-panel:force") });
+const set = screen("fin-set", "Як рахувати гроші");
+const body = $("[data-body]", fin);
+const setBody = $("[data-body]", set);
+
+const MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
+// tone of the money: the class of the hero and its glow
+const TONE = {
+  plenty: ["good", "rgba(134, 214, 154, .55)"],
+  ok: ["blue", "rgba(169, 212, 245, .5)"],
+  tight: ["amber", "rgba(243, 213, 155, .55)"],
+  short: ["bad", "rgba(255, 138, 128, .6)"],
+};
+const FILTERS = [["all", "Усі"], ["out", "Витрати"], ["in", "Надходження"], ["mine", "Змінені"]];
+const DIRS = [["in", "надходження"], ["out", "витрата"], ["", "будь-що"]];
+const OPS_FIRST = 15;
+
+let data = null;
+let opOpen = null;  // operation with its kind picker open
+let opPick = null;  // kind picked there that still needs details (lent, bill)
+let opFilter = "all";
+let opsAll = false;
+let loanOpen = null;
+const opened = { bill: null, rule: null };  // row open in the settings
+
+const pad = n => String(n).padStart(2, "0");
+const day = s => new Date(s + "T00:00");
+const dm = s => `${day(s).getDate()} ${MONTHS[day(s).getMonth()]}`;
+const ddmm = s => `${pad(day(s).getDate())}.${pad(day(s).getMonth() + 1)}`;
+const sign = v => (v < 0 ? "−" : "") + money(Math.abs(v));
+const kindName = k => data.kinds[k] || k;
+const num = v => Number(String(v).replace(/\s/g, "").replace(",", "."));
+const till = p => p.name === "ЗП" ? "зарплати" : p.name === "аванс" ? "авансу" : `«${p.name}»`;
+
+function range(p) {
+  if (p.from === p.to) return dm(p.from);
+  const a = day(p.from), b = day(p.to);
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}–${dm(p.to)}` : `${dm(p.from)} – ${dm(p.to)}`;
+}
+const rangeShort = p => p.from === p.to ? ddmm(p.from) : `${day(p.from).getDate()}–${ddmm(p.to)}`;
+
+// a change goes to the bot, the fresh picture comes back as "fin"; an error comes as a red toast
+function act(cmd) {
+  if (!connected) return toast("Немає зв'язку з ботом", true);
+  haptic("select");
+  busy(fin, true);
+  request("fin-act:" + cmd);
+}
+const put = (key, value) => act(`put:${key}:${JSON.stringify(value)}`);
 
 export async function openFinance() {
   if (!connected) return toast("Відкрий панель з кнопки бота");
   open("finance");
-  if (!$("[data-body]", fin).innerHTML) $("[data-body]", fin).innerHTML = `<div class="card">${loading}</div>`;
+  if (!body.innerHTML) body.innerHTML = `<div class="card">${loading}</div>`;
   const cached = await last("fin").catch(() => null);
-  if (cached) render(cached);
+  if (cached && !data) take(cached);
+  else render();
   request("fin-panel");
 }
 
+function take(d) {
+  if (!d?.b) return;  // an old picture from before the new money code
+  data = d;
+  renderCard();
+  busy(fin, Boolean(d.syncing));
+  if (isOpen("finance")) render();
+  if (isOpen("fin-set")) renderSet();
+}
+
 let shownError = null;
-on("fin", data => {
-  if (data.error && data.error !== shownError && !data.syncing && isOpen("finance")) toast("Виписка не оновилась: " + data.error);
-  shownError = data.error;
-  renderCard(data);
-  if (isOpen("finance")) render(data);
+on("fin", d => {
+  if (d.error && d.error !== shownError && !d.syncing && isOpen("finance")) toast("Виписка не оновилась: " + d.error, true);
+  shownError = d.error;
+  take(d);
 });
 
-// home tile: what can still be spent today, and how far it is to the salary
-function renderCard(d) {
-  const spent = d.days[d.days.length - 1][1], a = d.allow, left = d.budget - spent;
-  const card = $("#finCard");
-  let label, value, sub;
-  if (a && !a.per_day) {
-    [label, value, sub] = ["Вільних до ЗП", "нема", a.free_now < 0 ? `бракує ${money(-a.free_now)} грн` : `сьогодні ${money(spent)} грн`];
-  } else if (left >= 0) {
-    [label, value, sub] = ["Сьогодні можна", money(left), `грн${a ? ` · до ЗП ${a.days} дн` : ""}`];
+// ---------- home tile ----------
+function renderCard() {
+  const b = data.b, p = b.period, card = $("#finCard");
+  card.style.setProperty("--glow", (TONE[b.tone] || TONE.ok)[1]);
+  const next = `${p.name} ${p.late ? "запізнюється" : rangeShort(p)}`;
+  let label, value, bar = "";
+  if (b.per_day > 0) {
+    const over = b.left_today < 0;
+    [label, value] = [over ? "Сьогодні понад" : "Сьогодні можна", money(Math.abs(b.left_today))];
+    bar = `<div class="bar"><i class="${over ? "bad" : "good"}" style="width:${Math.min(100, 100 * b.spent / b.per_day)}%"></i></div>`;
+  } else if (b.free < 0) {
+    [label, value] = ["Бракує до грошей", money(-b.free)];
   } else {
-    [label, value, sub] = ["Сьогодні понад", money(-left), `грн${a ? ` · до ЗП ${a.days} дн` : ""}`];
+    [label, value] = ["Вільних нема", "0"];
   }
-  const over = left < 0 || (a && !a.per_day);
-  card.style.setProperty("--glow", over ? "rgba(255, 138, 128, .55)" : "rgba(134, 214, 154, .5)");
-  card.innerHTML = `<div class="tile-label">${label}</div><div class="tile-num ${over ? "minus" : ""}">${value}</div>
-    <div class="tile-sub">${sub}</div>
-    ${d.budget ? `<div class="bar"><i class="${spent > d.budget ? "bad" : "good"}" style="width:${Math.min(100, 100 * spent / d.budget)}%"></i></div>` : ""}`;
+  const cls = b.per_day > 0 && b.left_today >= 0 ? "" : "minus";
+  card.innerHTML = `<div class="tile-label">${label}</div><div class="tile-num ${cls}">${value}</div>
+    <div class="tile-sub">грн · ${esc(next)}</div>${bar}`;
 }
 
 export function mount(home) {
   home.insertAdjacentHTML("beforeend", `<div class="card tap" id="finCard">
-    <div class="tile-label">Фінанси</div><div class="tile-num">—</div><div class="tile-sub">${loading}</div></div>`);
+    <div class="tile-label">Гроші</div><div class="tile-num">—</div><div class="tile-sub">${loading}</div></div>`);
   $("#finCard").onclick = openFinance;
-  // only the cached summary here: asking the bot would start a bank sync on every panel open
+  // only the cached picture here: asking the bot would start a bank sync on every panel open
   ready.then(async () => {
     const cached = await last("fin", "48h").catch(() => null);
-    if (cached) renderCard(cached);
+    if (cached && !data) take(cached);
   });
 }
-on("detail", data => isOpen("detail") && renderDetail(data));
 
-function openDetail(id, title) {
-  $("[data-title]", detail).textContent = title;
-  $("[data-note]", detail).textContent = "";
-  $("[data-body]", detail).innerHTML = `<div class="card">${loading}</div>`;
-  open("detail");
-  request("fin-detail:" + id);
+// ---------- the main screen ----------
+const line = (name, value, cls = "") => `<div class="fin-line ${cls}"><span>${name}</span><b>${value}</b></div>`;
+
+// the answer first: how much a day, or how much is missing, and the sum it comes from
+function hero() {
+  const b = data.b, p = b.period, [cls, glow] = TONE[b.tone] || TONE.ok;
+  const big = b.per_day > 0
+    ? `<div class="fin-num">${money(b.per_day)}<small>грн на день до ${till(p)}</small></div>`
+    : `<div class="fin-num ${b.free < 0 ? "minus" : ""}">${b.free < 0 ? "−" + money(-b.free) : "0"}<small>${b.free < 0 ? "бракує до наступних грошей" : "вільних до наступних грошей"}</small></div>`;
+  const over = b.left_today < 0;
+  const today = b.per_day > 0 ? `<div class="fin-today">
+      <div class="line"><span>Сьогодні ${money(b.spent)} з ${money(b.per_day)}</span>
+        <span class="push ${over ? "minus" : "plus"}">${over ? "понад " + money(-b.left_today) : "ще " + money(b.left_today)}</span></div>
+      <div class="bar"><i class="${over ? "bad" : "good"}" style="width:${Math.min(100, 100 * b.spent / b.per_day)}%"></i></div></div>` : "";
+  return `<div class="card fin-hero tone-${cls}" style="--glow:${glow}">
+    <div class="fin-tone"><i></i>${esc(data.say)}</div>
+    ${big}${today}
+    <div class="fin-math">
+      ${line("На картці з ранку", money(b.base))}
+      ${b.owe ? line(`Віддати до ${till(p)}`, "−" + money(b.owe)) : ""}
+      ${line("Вільно", sign(b.free), b.free < 0 ? "minus total" : "total")}
+      ${b.free > 0 ? line(`÷ ${p.days} дн`, `${money(b.per_day)} на день`, "muted") : ""}
+    </div>
+    ${period()}
+    <div class="fin-pace">${icon("activity", 16)}<span>${esc(data.pace)}</span></div></div>`;
 }
 
-function renderDetail(d) {
-  $("[data-note]", detail).textContent = `${d.count} шт · ${money(Math.abs(d.total))} грн`;
-  const rows = d.items.map(([when, what, amount]) => `<div class="row"><div><div>${esc(what)}</div><div class="muted">${when}</div></div>
-    <b class="${amount > 0 ? "plus" : ""}">${amount > 0 ? "+" : ""}${money(amount)}</b></div>`).join("");
-  const more = d.count > d.items.length ? `<div class="muted gap">і ще ${d.count - d.items.length}…</div>` : "";
-  $("[data-body]", detail).innerHTML = `<div class="card">${rows || '<div class="muted">Нічого немає</div>'}${more}</div>`;
+// from the last money to the next window: where in it is today
+function period() {
+  const p = data.b.period, now = day(data.days[data.days.length - 1][0]);
+  const from = p.last ? day(p.last.d) : null, to = day(p.end);
+  const share = from ? Math.min(100, Math.max(3, 100 * (now - from) / Math.max(1, to - from))) : 50;
+  return `<div class="fin-period">
+    <div class="bar"><i style="width:${share}%"></i></div>
+    <div class="line muted">
+      <span>${p.last ? `${esc(p.last.name)} ${ddmm(p.last.d)} · ${money(p.last.sum)}` : ""}</span>
+      <span class="push ${p.late ? "minus" : ""}">${esc(p.name)} ${p.late ? "запізнюється" : esc(range(p))}${p.expect ? ` · ≈ ${money(p.expect)}` : ""}</span></div></div>`;
 }
 
-function chart(days, budget) {
-  const w = 320, h = 120, bw = w / days.length;
-  const max = Math.max(budget * 1.2, ...days.map(d => d[1]));
-  const y = v => h - 14 - (v / max) * (h - 24);
-  const bars = days.map(([day, v], i) =>
-    `<rect x="${i * bw + 3}" y="${y(v)}" width="${bw - 6}" height="${h - 14 - y(v)}" rx="3" class="${v > budget ? "over" : "ok"}"/>` +
-    (i % 2 === days.length % 2 ? `<text x="${i * bw + bw / 2}" y="${h - 2}" text-anchor="middle">${day.slice(0, 2)}</text>` : "")).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%">${bars}
-    <line x1="0" x2="${w}" y1="${y(budget)}" y2="${y(budget)}" stroke="#8b8fa3" stroke-dasharray="4 4"/>
-    <text x="${w - 2}" y="${y(budget) - 3}" text-anchor="end">${budget}</text></svg>`;
+function bills() {
+  const b = data.b;
+  const rows = b.bills.map(x => `<div class="fin-row tap" data-bill="${esc(x.id)}">
+      <div class="grow"><div>${esc(x.name)}</div>
+        <div class="muted ${x.late ? "minus" : ""}">${x.late ? "не сплачено з " + dm(x.due) : dm(x.due)}</div></div>
+      <b>${money(x.sum)}</b></div>`).join("");
+  return `<div class="card"><div class="fin-h"><span>До сплати до ${till(b.period)}</span>
+      <span class="muted push">${money(b.owe)} грн</span></div>
+    ${rows || `<div class="muted line">${icon("check", 14)} Усе сплачено</div>`}
+    <button class="link gap" data-open-set>${icon("list", 16)}&nbsp;Платежі, вікна зарплати, правила</button></div>`;
 }
 
-// till the salary: a column a day. Past days: what went out (green within the day's money, red over it),
-// today: what went out and what is still allowed, next days: the allowed share as an empty box,
-// bills and the payday marked on their days. Under it: where the last week's pace ends up
-const WEEK = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
-const short = v => (v < 0 ? "−" : "") + (Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(1).replace(".", ",") + "к" : Math.abs(v));
-
-// one line about a tapped day
-function tip(d, t) {
-  const day = `${d.d} (${WEEK[d.w]})`;
-  const left = v => v < 0 ? `не вистачатиме ${money(-v)} грн` : `лишиться ≈ ${money(v)} грн`;
-  if (d.when === "past" && !t.per_day) return `${day}: витратив ${money(d.spent)} грн`;
-  if (d.when === "past") return `${day}: витратив ${money(d.spent)} грн — ${d.spent > t.per_day ? `понад ${money(t.per_day)} на ${money(d.spent - t.per_day)}` : "в межах"}`;
-  if (d.when === "today") return `Сьогодні витратив ${money(d.spent)}, ${t.per_day ? `ще можна ${money(Math.max(t.per_day - d.spent, 0))}` : "вільних до ЗП нема"}. Якщо далі як цього тижня — після сьогодні ${left(d.left)}`;
-  if (d.when === "pay") return `${day}: зарплата. Якщо так і далі — до неї ${left(t.end)}`;
-  return `${day}: якщо витрачати ≈ ${money(t.avg)}/день, на кінець дня ${left(d.left)}` + (d.bill ? ` (${d.bill[0]} −${money(d.bill[1])} уже враховано)` : "");
-}
-
-export function tillChart(t, w = 320) {
-  const n = t.days.length, h = 150, top = 30, bottom = 22;
-  const col = w / n, bw = Math.min(26, col * 0.64);
-  const max = Math.max(t.per_day * 1.6, ...t.days.map(d => d.spent || 0));
-  const y = v => top + (1 - Math.min(v, max) / max) * (h - top - bottom);
-  const cx = i => i * col + col / 2;
-  const box = (i, v, cls) => `<rect x="${cx(i) - bw / 2}" y="${y(v)}" width="${bw}" height="${Math.max(2, h - bottom - y(v))}" rx="4" class="${cls}"/>`;
-  // with no money a day every past day would be red: show them as plain spending then
-  const kind = v => !t.per_day ? "plain" : v > t.per_day ? "over" : "ok";
-  const now = t.days.findIndex(d => d.when === "today");
-  const bars = t.days.map((d, i) => {
-    let out = "";
-    if (d.when === "next") out += box(i, t.per_day, "allowed");
-    if (d.when === "today") out += box(i, Math.max(t.per_day, d.spent), "allowed today") + (d.spent ? box(i, d.spent, kind(d.spent)) : "");
-    if (d.when === "past") {
-      out += d.spent ? box(i, d.spent, kind(d.spent)) : `<rect x="${cx(i) - bw / 2}" y="${h - bottom - 2}" width="${bw}" height="2" rx="1" class="ok"/>`;
-      if (d.spent && (col >= 22 || d.spent > t.per_day)) out += `<text x="${cx(i)}" y="${y(d.spent) - 4}" text-anchor="middle" class="val">${d.spent >= 1000 ? (d.spent / 1000).toFixed(1).replace(".", ",") + "к" : d.spent}</text>`;
-    }
-    if (d.bill) out += `<text x="${cx(i)}" y="${y(t.per_day) - 21}" text-anchor="middle" class="bill">−${Math.round(d.bill[1] / 1000)}к</text>`;
-    const lastNext = i === n - 2;
-    if (d.left != null && d.when !== "today" && (col >= 24 || i % 2 === n % 2 || lastNext)) out += `<text x="${cx(i)}" y="${y(t.per_day) - 6}" text-anchor="middle" class="left ${d.left < 0 ? "neg" : ""}">${short(d.left)}</text>`;
-    out += `<rect x="${i * col}" y="0" width="${col}" height="${h}" class="hit" data-tip="${esc(tip(d, t))}"/>`;
-    if (d.when === "pay") out += `<text x="${cx(i)}" y="${h - bottom - 6}" text-anchor="middle" class="pay">ЗП</text>`;
-    const label = d.when === "today" ? "сьогодні" : d.d.slice(0, 2);
-    const show = d.when === "today" || d.when === "pay" || (col >= 20 || i % 2 === 0) && (col >= 40 || Math.abs(i - now) !== 1);
-    return out + (show ? `<text x="${cx(i)}" y="${h - 6}" text-anchor="middle" class="${d.when === "today" ? "now" : d.w > 4 ? "weekend" : ""}">${label}</text>` : "");
+// who owes me: what is left; their transfers back are found by the text
+function loans() {
+  const list = data.s.loans || [];
+  if (!list.length) return "";
+  const left = Object.fromEntries(data.b.loans.map(x => [x.id, x.left]));
+  const rows = list.map(x => {
+    const rest = left[x.id] ?? 0;
+    const form = loanOpen === x.id ? `<div class="edit">
+        <label class="field"><span>Хто</span><input type="text" data-f="who" value="${esc(x.who)}"></label>
+        <label class="field"><span>Сума</span><input type="text" inputmode="decimal" data-f="sum" value="${x.sum}"></label>
+        <label class="field"><span>Повернули поза випискою</span><input type="text" inputmode="decimal" data-f="back" value="${x.back || 0}"></label>
+        <label class="field"><span>Текст у виписці</span><input type="text" data-f="match" value="${esc(x.match || "")}" placeholder="прізвище з переказу"></label>
+        <div class="muted">Перекази з цим текстом — повернення боргу, а не дохід</div>
+        <div class="grid two"><button class="danger" data-loan-del>Закрити борг</button><button class="main" data-loan-save>Зберегти</button></div></div>` : "";
+    return `<div class="fin-row tap col" data-loan="${esc(x.id)}">
+      <div class="line"><div class="grow"><div>${esc(x.who)}</div><div class="muted">з ${dm(x.date)}${rest < x.sum ? ` · повернули ${money(x.sum - rest)}` : ""}</div></div>
+      <b class="${rest ? "" : "plus"}">${rest ? money(rest) : "повернули"}</b></div>
+      ${rest < x.sum ? `<div class="bar"><i class="good" style="width:${100 * (x.sum - rest) / x.sum}%"></i></div>` : ""}${form}</div>`;
   }).join("");
-  const line = `<line x1="0" x2="${w}" y1="${y(t.per_day)}" y2="${y(t.per_day)}" class="limit"/>`;
-  const ok = t.end >= 0;
-  const pill = `<span class="pace ${ok ? "ahead" : "behind"}">${ok ? `вистачить · +${money(t.end)}` : `за темпом −${money(-t.end)}`}</span>`;
-  const next = t.days.filter(d => d.when !== "past").length - 1;
-  const forecast = ok
-    ? `Якщо витрачати як цього тижня (≈ ${money(t.avg)}/день), на ${esc(t.payday)} лишиться ≈ <b class="plus">${money(t.end)} грн</b>.`
-    : t.per_day ? `Якщо витрачати як цього тижня (≈ ${money(t.avg)}/день), до ${esc(t.payday)} <b class="minus">не вистачить ≈ ${money(-t.end)} грн</b>. Тримай до ${money(t.per_day)}/день — і зійдеться.`
-    : `Вільних до ЗП нема, тож кожна витрата — у мінус. Якщо витрачати як цього тижня (≈ ${money(t.avg)}/день), до ${esc(t.payday)} буде <b class="minus">мінус ≈ ${money(-t.end)} грн</b>.`;
-  return `<div class="card"><div class="line"><span>До зарплати · ${next} дн</span>${pill}</div>
-    ${t.per_day ? `<div class="gap"><span class="big">${money(t.per_day)}</span> <span class="muted">грн на день можна</span></div>` : ""}
-    <svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="till">${line}${bars}</svg>
-    <div class="tip muted" data-till-tip>Натисни на день — скажу, що там і скільки лишиться</div>
-    <div class="tlegend muted">${t.per_day ? `<span><i class="sq ok"></i>витратив</span><span><i class="sq over"></i>понад</span>` : `<span><i class="sq plain"></i>витратив</span>`}
-      <span><i class="sq allowed"></i>можна</span><span><b class="left-key">2,1к</b> лишиться</span></div>
-    <div class="forecast gap">${forecast}</div></div>`;
+  const total = data.b.loans.reduce((n, x) => n + x.left, 0);
+  return `<div class="card"><div class="fin-h"><span>Мені винні</span><span class="muted push">${money(total)} грн</span></div>${rows}
+    <div class="muted gap">У «вільно» не входить, поки не повернуть</div></div>`;
 }
 
-function cards(d) {
-  return d.cards.map(c => c.lim
-    ? `<div class="card"><div class="muted">${esc(c.n)} · борг</div><div class="big">${money(c.debt)}</div>
-       <div class="bar"><i class="bad" style="width:${100 * c.debt / c.lim}%"></i></div><div class="muted">з ${money(c.lim)}</div></div>`
-    : `<div class="card"><div class="muted">${esc(c.n)}</div><div class="big">${money(c.bal)}</div><div class="muted">грн</div></div>`).join("");
+function credit() {
+  const c = data.credit;
+  if (!c) return "";
+  const week = data.week.debt;
+  const pace = c.pay && c.months ? `По ${money(c.pay)} на місяць закриєш за ${c.months} міс`
+    : c.pay ? `${money(c.pay)} на місяць не покривають відсотки` : "";
+  const trend = week ? `<span class="${week > 0 ? "minus" : "plus"}">${week > 0 ? "+" : "−"}${money(Math.abs(week))} за тиждень</span>` : "за тиждень без змін";
+  return `<div class="card"><div class="fin-h"><span>Кредитка</span><span class="muted push">${trend}</span></div>
+    <div class="big">${money(c.debt)} <span class="muted">боргу з ${money(c.limit)}</span></div>
+    <div class="bar"><i class="bad" style="width:${Math.min(100, 100 * c.debt / c.limit)}%"></i></div>
+    <div class="fin-sub">
+      ${line("Вільно на ній", money(c.left), "muted")}
+      ${c.interest ? line(`Відсотки ${dm(c.interest_d)}`, `<span class="minus">${money(c.interest)}</span>`, "muted") : ""}
+      ${c.month != null ? line("Борг за 30 днів", `<span class="${c.month > 0 ? "minus" : "plus"}">${c.month > 0 ? "+" : "−"}${money(Math.abs(c.month))}</span>`, "muted") : ""}</div>
+    <label class="field gap"><span>Плачу на неї в місяць</span>
+      <input type="text" inputmode="decimal" data-credit-pay value="${c.pay || ""}" placeholder="0"></label>
+    ${pace ? `<div class="muted gap">${pace}</div>` : ""}</div>`;
 }
 
-// today against what is left till the salary: the white card minus the bills before payday and the goals, per day
-function today(d) {
-  const spent = d.days[d.days.length - 1][1], left = d.budget - spent, a = d.allow;
-  const line = (name, v, cls = "") => `<div class="line ${cls}"><span>${name}</span><span class="push">${v}</span></div>`;
-  const skipped = (a?.skipped || []).map(g => `<div class="goal-need late">${esc(g.n[0].toUpperCase() + g.n.slice(1))} ${money(g.sum)} до ЗП не влазить — відклади з зарплати</div>`).join("");
-  if (a && !a.per_day) {
-    // nothing free till the salary: show the sum of why instead of a day's money of 0
-    return `<div class="card"><div class="line"><span>Сьогодні</span><span class="muted push">витрачено ${money(spent)}</span></div>
-      <div class="big">Вільних до ЗП нема</div>
-      <div class="allow gap">
-        ${line("на білій зараз", money(a.balance), "muted")}
-        ${a.reserve.map(r => line(`− ${esc(r.n)} · ${esc(r.when)}`, money(r.sum), "muted")).join("")}
-        ${line(a.free_now < 0 ? "бракує до ЗП " + esc(a.payday) : "лишається", `<b class="${a.free_now < 0 ? "minus" : ""}">${money(Math.abs(a.free_now))}</b>`)}
-      </div>${skipped}</div>`;
-  }
-  const head = a ? `<div class="line"><span>${left >= 0 ? "Сьогодні можна" : "Сьогодні"}</span><span class="muted push">витрачено ${money(spent)} з ${money(d.budget)}</span></div>
-      <div class="big ${left < 0 ? "minus" : ""}">${left >= 0 ? `ще ${money(left)} <span class="muted">грн</span>` : `понад на ${money(-left)} <span class="muted">грн</span>`}</div>`
-    : `<div class="line"><span>Сьогодні</span><span class="muted push">${left >= 0 ? "ще можна " + money(left) : "понад на " + money(-left)}</span></div>
-      <div class="big">${money(spent)} <span class="muted">/ ${money(d.budget)} грн</span></div>`;
-  const till = a ? `<div class="allow gap">
-      ${line(`<span class="muted">до зарплати ${esc(a.payday)} · ${a.days} дн</span>`, `вільних <b class="${a.free_now < 0 ? "minus" : ""}">${money(a.free_now)}</b>`)}
-      ${a.reserve.map(r => line(`− ${esc(r.n)}`, `${money(r.sum)} · ${esc(r.when)}`, "muted")).join("")}</div>${skipped}` : "";
-  return `<div class="card">${head}
-    <div class="bar"><i class="${left < 0 ? "bad" : "good"}" style="width:${Math.min(100, 100 * spent / Math.max(1, d.budget))}%"></i></div>${till}</div>`;
+// 14 days of spending against the usual day; tap a day for its sum
+function chart() {
+  const days = data.days, usual = data.b.usual, limit = data.b.per_day, w = 320, h = 120, n = days.length;
+  const max = Math.max(usual * 1.6, limit * 1.2, ...days.map(d => d[1]), 1);
+  const y = v => h - 16 - (v / max) * (h - 30), bw = w / n;
+  const bars = days.map(([d, v], i) => `<rect x="${i * bw + 3}" y="${y(v)}" width="${bw - 6}" height="${Math.max(2, h - 16 - y(v))}" rx="4"
+      class="${v > Math.max(usual * 1.5, 300) ? "over" : "ok"}"/>
+    ${i % 2 === 1 && i < n - 2 || i === n - 1 ? `<text x="${i === n - 1 ? w : i * bw + bw / 2}" y="${h - 3}" text-anchor="${i === n - 1 ? "end" : "middle"}" class="${i === n - 1 ? "now" : ""}">${i === n - 1 ? "сьогодні" : day(d).getDate()}</text>` : ""}
+    <rect x="${i * bw}" y="0" width="${bw}" height="${h}" class="hit" data-tip="${dm(d)}: ${money(v)} грн"/>`).join("");
+  const mark = (v, cls) => v ? `<line x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}" class="${cls}"/>` : "";
+  const key = (v, cls, text) => v ? `<span class="fin-key ${cls}"><i></i>${text} ${money(v)}</span>` : "";
+  const sum = days.reduce((s, d) => s + d[1], 0);
+  return `<div class="card"><div class="fin-h"><span>14 днів</span><span class="muted push">${money(sum)} грн</span></div>
+    <svg viewBox="0 0 ${w} ${h}" width="100%" class="fin-chart">${mark(usual, "usual")}${mark(limit, "limit")}${bars}</svg>
+    <div class="fin-keys">${key(usual, "usual", "звичний день")}${key(limit, "limit", "можна зараз")}</div>
+    <div class="muted" data-chart-tip>Натисни на день — покажу суму</div></div>`;
 }
 
-// the plan: the shops near home and cafes within a month's limit, and how much less goes out than before
-function plan(d) {
-  const p = d.plan;
-  if (!p) return "";
-  const over = p.left < 0;
-  const saved = p.saved >= 0
-    ? `<b class="plus">${money(p.saved)} грн</b> <span class="muted">менше, ніж раніше · з ${esc(p.start)}</span>`
-    : `<b class="minus">${money(-p.saved)} грн</b> <span class="muted">більше, ніж раніше · з ${esc(p.start)}</span>`;
-  const left = over ? `<span class="minus">понад на ${money(-p.left)}</span>`
-    : p.days_left ? `лишилось ${money(p.left)} · ≈ ${money(p.left / p.days_left)}/день` : "";
-  return `<div class="card"><div class="line"><span>Під домом і кафе</span><span class="muted push">сьогодні ${money(p.food_today)} · норма ${money(p.norm)}</span></div>
-    <div class="gap"><span class="big">${money(p.month_food)}</span> <span class="muted">з ${money(p.month_limit)} за місяць</span></div>
-    <div class="bar"><i class="${over ? "bad" : "good"}" style="width:${Math.min(100, 100 * p.month_food / Math.max(1, p.month_limit))}%"></i></div>
-    <div class="muted gap">${left}</div>
-    <div class="gap">${saved}</div></div>`;
-}
-
-function month(d) {
-  const top = d.cats.length ? d.cats[0][1] : 1;
-  const cats = d.cats.map(([name, v]) => `<div class="cat" data-detail="cat:${esc(name)}" data-name="${esc(name)}">
-    <span>${esc(name)}</span><div class="bar"><i style="width:${100 * v / top}%"></i></div><span>${money(v)}</span><span class="arrow">›</span></div>`).join("");
-  return `<div class="card"><div>Цей місяць</div>
-    <div class="pair gap"><div><div class="muted">витрати</div><div class="big">${money(d.mspent)}</div></div>
-    <div data-detail="income" data-name="Надходження"><div class="muted">надходження ›</div><div class="big plus">${money(d.mincome)}</div></div></div>${cats}</div>`;
-}
-
-function items(list, amountClass) {
-  return list.map(t => `<div class="item" ${t.id ? `data-detail="${esc(t.id)}" data-name="${esc(t.t)}"` : ""}>
-      <div class="line"><b>${esc(t.t)}</b>${t.v != null ? `<span class="${amountClass}" style="margin-left:auto">${money(t.v)} грн</span>` : ""}
-      ${t.id ? '<span class="arrow">›</span>' : ""}</div>
-      <div class="muted">${esc(t.d)}</div>
-      ${t.save ? `<div class="plus muted">≈ −${money(t.save)} грн/міс</div>` : ""}</div>`).join("");
-}
-
-function goods(list) {
+function cats(list) {
   if (!list.length) return "";
-  return `<div class="card"><div class="line"><span>Що добре — тримай так</span><span class="muted" style="margin-left:auto">30 днів</span></div>
-    ${items(list, "plus")}</div>`;
+  const top = list[0][1];
+  return `<div class="gap">${list.map(([n, v]) => `<div class="fin-cat"><span>${esc(n)}</span><div class="bar"><i style="width:${100 * v / top}%"></i></div><b>${money(v)}</b></div>`).join("")}</div>`;
 }
 
-function tips(list) {
+const incomes = inc => Object.entries(inc).filter(([, v]) => v).map(([k, v]) => line(esc(kindName(k)), `<span class="plus">+${money(v)}</span>`)).join("");
+
+function week() {
+  const w = data.week, diff = w.spent - w.prev;
+  const cmp = w.prev ? `<span class="${diff > 0 ? "minus" : "plus"}">на ${money(Math.abs(diff))} ${diff > 0 ? "більше" : "менше"}</span>, ніж тиждень до того` : "";
+  const top = w.top ? line(`Найбільша: ${esc(w.top.n)}, ${dm(w.top.d)}`, money(w.top.sum), "muted") : "";
+  return `<div class="card"><div class="fin-h"><span>Тиждень</span><span class="muted push">${w.quiet ? `${w.quiet} дн без витрат` : ""}</span></div>
+    <div class="big">${money(w.spent)} <span class="muted">грн витрат</span></div>
+    ${cmp ? `<div class="muted">${cmp}</div>` : ""}
+    ${cats(w.cats)}
+    ${top || incomes(w.income) ? `<div class="fin-sub">${top}${incomes(w.income)}</div>` : ""}</div>`;
+}
+
+function month() {
+  const m = data.month, inc = Object.values(m.income).reduce((s, v) => s + v, 0);
+  const extra = (m.bills ? line("Обов'язкові платежі", money(m.bills), "muted") : "") + (m.jars ? line("У банки", money(m.jars), "muted") : "");
+  return `<div class="card"><div class="fin-h"><span>${esc(m.name[0].toUpperCase() + m.name.slice(1))}</span></div>
+    <div class="fin-pair"><div><div class="muted">прийшло</div><div class="big plus">${money(inc)}</div></div>
+      <div><div class="muted">витрати</div><div class="big">${money(m.spent)}</div></div></div>
+    ${incomes(m.income) + extra ? `<div class="fin-sub">${incomes(m.income)}${extra}</div>` : ""}
+    ${cats(m.cats)}</div>`;
+}
+
+function jars() {
+  const list = data.b.jars.filter(j => j.bal || j.goal);
   if (!list.length) return "";
-  const save = list.reduce((n, t) => n + t.save, 0);
-  return `<div class="card"><div class="line"><span>Зайве і як краще</span><span class="muted" style="margin-left:auto">30 днів</span></div>
-    ${save ? `<div class="save">Можна зберегти <b class="plus">≈ ${money(save)} грн/міс</b> — це ${money(save * 12)} на рік</div>` : ""}
-    ${items(list, "muted")}</div>`;
-}
-
-// goals: jars with a goal and the black card debt, with the pace of the last 30 days and when it gets there
-function goals(d) {
-  if (!d.goals?.length) return jars(d);
-  const row = g => {
-    const debt = g.kind === "debt";
-    const done = debt ? 1 - g.bal / g.goal : g.bal / g.goal;
-    const pace = g.month == null ? "темп з'явиться за кілька днів"
-      : debt ? (g.month > 0 ? `−${money(g.month)} за місяць` : g.month < 0 ? `+${money(-g.month)} боргу за місяць` : "за місяць без змін")
-      : g.month > 0 ? `+${money(g.month)} за 30 днів` : "за 30 днів нічого";
-    const when = g.bal === 0 && debt ? "закрито"
-      : g.eta ? `у такому темпі — ${esc(g.eta)}` : g.month > 0 ? "" : "поки без прогнозу";
-    const need = g.deadline ? `<div class="goal-need ${g.late ? "late" : "ok"}">до ${esc(g.deadline)} треба ≈ ${money(g.need)}/міс${g.late ? ` · зараз ${money(Math.max(g.month, 0))}` : " · встигаєш"}</div>` : "";
-    return `<div class="goal">
-      <div class="line"><span>${esc(g.n)}</span>
-        <span class="push">${debt ? `борг <b>${money(g.bal)}</b>` : `<b>${money(g.bal)}</b> <span class="muted">/ ${money(g.goal)}</span>`}</span></div>
-      <div class="bar"><i class="${debt ? (done > 0.5 ? "good" : "bad") : "good"}" style="width:${Math.max(2, 100 * done)}%"></i></div>
-      <div class="muted">${pace}${when ? " · " + when : ""}</div>${need}</div>`;
-  };
-  return `<div class="card"><div class="line"><span>Цілі</span><span class="muted push">${Math.round(100 * d.goals.filter(g => g.kind === "jar").reduce((n, g) => n + g.bal, 0) / Math.max(1, d.goals.filter(g => g.kind === "jar").reduce((n, g) => n + g.goal, 0)))}% зібрано</span></div>
-    ${d.goals.map(row).join("")}</div>`;
-}
-
-function jars(d) {
-  if (!d.jars.length) return "";
-  return `<div class="card"><div>Банки</div>${d.jars.map(j => `<div class="gap">
-    <div class="line"><span>${esc(j.n)}</span><span class="muted" style="margin-left:auto">${money(j.bal)}${j.goal ? " / " + money(j.goal) : ""}</span></div>
-    ${j.goal ? `<div class="bar"><i style="width:${Math.min(100, 100 * j.bal / j.goal)}%"></i></div>` : ""}</div>`).join("")}</div>`;
-}
-
-function operations(d) {
-  return `<div class="card"><div>Останні операції</div>${d.tx.map(([when, what, a]) =>
-    `<div class="row"><div><div>${esc(what)}</div><div class="muted">${when}</div></div>
-     <b class="${a > 0 ? "plus" : ""}">${a > 0 ? "+" : ""}${money(a)}</b></div>`).join("")}</div>`;
+  return `<div class="card"><div class="fin-h"><span>Банки</span><span class="muted push">${money(data.b.saved)} грн</span></div>
+    ${list.map(j => `<div class="fin-jar">${line(esc(j.n), `${money(j.bal)}${j.goal ? `<span class="muted"> / ${money(j.goal)}</span>` : ""}`)}
+      ${j.goal ? `<div class="bar"><i style="width:${Math.max(1, Math.min(100, 100 * j.bal / j.goal))}%"></i></div>` : ""}</div>`).join("")}</div>`;
 }
 
 // salary from the shift schedule: hours of the month at the rates, extra hours and KPI on top
-function salary(d) {
-  if (!d.salary?.length) return "";
-  const rows = d.salary.map(s => `<div class="gap"><div class="line"><span>${esc(s.month)}</span>
-      <span class="push big plus">${money(s.total)}</span></div>
-    <div class="muted">${s.hours} год${s.extra_hours ? `, з них доп. ${s.extra_hours}` : ""} · основні ${money(s.base)}${s.extra ? ` + доп ${money(s.extra)}` : ""} + KPI ${money(s.kpi)} · прийде ~${s.paid}</div></div>`).join("");
-  return `<div class="card"><div class="line"><span>Зарплата за графіком</span><span class="muted push">орієнтовно</span></div>${rows}</div>`;
+function salary() {
+  if (!data.salary?.length) return "";
+  return `<div class="card"><div class="fin-h"><span>Зарплата за графіком</span><span class="muted push">орієнтовно</span></div>
+    ${data.salary.map(s => `<div class="fin-jar">${line(esc(s.month), `<span class="plus">${money(s.total)}</span>`)}
+      <div class="muted">${s.hours} год${s.extra_hours ? `, доп. ${s.extra_hours}` : ""} · основні ${money(s.base)}${s.extra ? ` + доп ${money(s.extra)}` : ""} + KPI ${money(s.kpi)} · прийде ${esc(s.paid)}</div></div>`).join("")}</div>`;
 }
 
-function render(d) {
-  busy(fin, Boolean(d.syncing));
-  $("[data-note]", fin).textContent = d.syncing ? "оновлюю виписку, ≈ 1–2 хв…" : (d.error ? "не оновилось · дані за " : "оновлено ") + d.upd;
-  const body = $("[data-body]", fin);
-  const days14 = `<div class="card"><div class="line"><span>14 днів</span><span class="muted" style="margin-left:auto">в середньому ${money(d.avg7)}/день</span></div>${chart(d.days, d.budget)}</div>`;
-  body.innerHTML = `<div class="pair">${cards(d)}</div>${today(d)}${d.till ? tillChart(d.till, Math.max(280, (body.clientWidth || 348) - 28)) : days14}${plan(d)}${goals(d)}
-    ${month(d)}${salary(d)}${goods(d.goods || [])}${tips(d.tips || [])}${operations(d)}`;
-  $$("[data-detail]", body).forEach(el => el.onclick = () => openDetail(el.dataset.detail, el.dataset.name));
-  $$(".till .hit", body).forEach(el => el.onclick = () => {
-    $$(".till .hit", body).forEach(x => x.classList.toggle("on", x === el));
-    const box = $("[data-till-tip]", body);
-    box.textContent = el.dataset.tip;
-    box.classList.remove("muted");
+// ---------- operations: tap one to say what it really was ----------
+function shown() {
+  const list = data.ops.filter(([, , , amt, , , marked]) =>
+    opFilter === "all" || (opFilter === "out" ? amt < 0 : opFilter === "in" ? amt > 0 : marked));
+  return opsAll ? list : list.slice(0, OPS_FIRST);
+}
+
+function picker(op) {
+  const [, , desc, amt, kind, auto, marked] = op;
+  const kinds = amt < 0 ? data.out_kinds : data.in_kinds;
+  let more = "";
+  if (opPick === "lent") {
+    more = `<label class="field"><span>Кому</span><input type="text" data-f="who" placeholder="мама"></label>
+      <label class="field"><span>Текст у виписці</span><input type="text" data-f="match" placeholder="як підписані перекази від неї"></label>
+      <button class="main" data-lend>Записати борг</button>`;
+  } else if (opPick === "bill") {
+    more = `<div class="muted">Який це платіж?</div><div class="chips">${data.s.bills.map(b =>
+      `<button data-to-bill="${esc(b.id)}">${esc(b.name)}</button>`).join("")}<button data-to-bill="">інший</button></div>`;
+  }
+  return `<div class="edit">
+    <div class="chips">${kinds.map(k => `<button data-kind="${k}" class="${k === (opPick || kind) ? "on" : ""}">${esc(kindName(k))}</button>`).join("")}</div>
+    ${more}
+    <label class="fin-check"><input type="checkbox" data-rule> завжди так для «${esc(desc)}»</label>
+    ${marked ? `<button class="link" data-reset>${icon("repeat", 14)}&nbsp;як бачить бот: ${esc(kindName(auto))}</button>` : ""}</div>`;
+}
+
+function operations() {
+  const rows = shown().map(op => {
+    const [id, when, desc, amt, kind, , marked, black] = op;
+    return `<div class="fin-op tap ${opOpen === id ? "open" : ""}" data-op="${esc(id)}">
+      <div class="line"><div class="grow"><div class="one">${esc(desc)}</div>
+        <div class="muted">${when}${black ? " · кредитка" : ""}</div></div>
+        <div class="fin-amt"><b class="${amt > 0 ? "plus" : ""}">${amt > 0 ? "+" : ""}${money(amt)}</b>
+          <span class="fin-kind k-${kind} ${marked ? "mine" : ""}">${esc(kindName(kind))}</span></div></div>
+      ${opOpen === id ? picker(op) : ""}</div>`;
+  }).join("");
+  const more = !opsAll && data.ops.length > OPS_FIRST ? `<button class="link" data-ops-all>Показати всі ${data.ops.length}</button>` : "";
+  return `<div class="card"><div class="fin-h"><span>Операції</span><span class="muted push">натисни, щоб змінити вид</span></div>
+    <div class="seg fin-seg">${FILTERS.map(([k, n]) => `<button data-filter="${k}" class="${k === opFilter ? "on" : ""}">${n}</button>`).join("")}</div>
+    ${rows || '<div class="muted gap">Нічого</div>'}${more}</div>`;
+}
+
+function wireOps() {
+  $$("[data-filter]", body).forEach(b => b.onclick = () => { opFilter = b.dataset.filter; opOpen = null; render(); });
+  $("[data-ops-all]", body)?.addEventListener("click", () => { opsAll = true; render(); });
+  $$(".fin-op", body).forEach(row => row.onclick = e => {
+    if (e.target.closest(".edit")) return;
+    opOpen = opOpen === row.dataset.op ? null : row.dataset.op;
+    opPick = null;
+    render();
   });
+  const box = $(".fin-op.open .edit", body);
+  if (!box) return;
+  const op = data.ops.find(o => o[0] === opOpen), [id, , desc, amt] = op;
+  // the rule goes first: the mark after it is what the bot answers with
+  const rule = kind => {
+    if (!$("[data-rule]", box).checked) return;
+    put("rules", [...data.s.rules.filter(r => r.match !== desc), { match: desc, kind, dir: amt < 0 ? "out" : "in" }]);
+  };
+  const done = kind => { op[4] = kind; op[6] = true; opOpen = opPick = null; render(); };
+  $$("[data-kind]", box).forEach(b => b.onclick = () => {
+    const k = b.dataset.kind;
+    if (k === "lent" || (k === "bill" && data.s.bills.length)) { opPick = k; render(); return; }
+    rule(k);
+    act(`mark:${id}:${k}`);
+    done(k);
+  });
+  $$("[data-to-bill]", box).forEach(b => b.onclick = () => {
+    rule("bill");
+    act(`mark:${id}:bill${b.dataset.toBill ? ":" + b.dataset.toBill : ""}`);
+    done("bill");
+  });
+  $("[data-lend]", box)?.addEventListener("click", () => {
+    const who = $("[data-f=who]", box).value.trim().replace(/:/g, " ");
+    if (!who) return toast("Кому позичив?", true);
+    act(`lend:${id}:${who}:${$("[data-f=match]", box).value.trim()}`);
+    done("lent");
+  });
+  $("[data-reset]", box)?.addEventListener("click", () => {
+    act(`mark:${id}:`);
+    [op[4], op[6], opOpen] = [op[5], false, null];
+    render();
+  });
+}
+
+function wireLoans() {
+  $$("[data-loan]", body).forEach(row => row.onclick = e => {
+    if (e.target.closest(".edit")) return;
+    loanOpen = loanOpen === row.dataset.loan ? null : row.dataset.loan;
+    render();
+  });
+  const box = $("[data-loan] .edit", body);
+  if (!box) return;
+  const list = data.s.loans, x = list.find(l => l.id === loanOpen);
+  $("[data-loan-save]", box).onclick = () => {
+    const f = n => $(`[data-f=${n}]`, box).value.trim();
+    if (!f("who") || !(num(f("sum")) > 0)) return toast("Вкажи хто і скільки", true);
+    loanOpen = null;
+    put("loans", list.map(l => l.id === x.id ? { ...l, who: f("who"), sum: num(f("sum")), back: num(f("back")) || 0, match: f("match") } : l));
+  };
+  $("[data-loan-del]", box).onclick = async () => {
+    if (!await confirm(`Закрити борг «${x.who}»? Він зникне зі списку`)) return;
+    loanOpen = null;
+    put("loans", list.filter(l => l.id !== x.id));
+  };
+}
+
+function render() {
+  if (!data) return;
+  $("[data-note]", fin).textContent = data.syncing ? "оновлюю виписку, ≈ 1–2 хв…" : (data.error ? "не оновилось · дані за " : "оновлено ") + data.upd;
+  body.innerHTML = hero() + bills() + loans() + credit() + chart() + week() + month() + jars() + salary() + operations();
+  $("[data-open-set]", body).onclick = openSet;
+  $$("[data-bill]", body).forEach(r => r.onclick = () => { opened.bill = r.dataset.bill; openSet(); });
+  $$(".fin-chart .hit", body).forEach(el => el.onclick = () => {
+    $$(".fin-chart .hit", body).forEach(x => x.classList.toggle("on", x === el));
+    $("[data-chart-tip]", body).textContent = el.dataset.tip;
+  });
+  const pay = $("[data-credit-pay]", body);
+  if (pay) pay.onchange = () => put("credit_pay", num(pay.value) || 0);
+  wireLoans();
+  wireOps();
+}
+
+// ---------- settings screen ----------
+function openSet() {
+  if (!data) return;
+  open("fin-set");
+  renderSet();
+}
+
+const winRow = (w = {}) => `<div class="fin-win" data-win>
+    <input type="text" data-f="name" value="${esc(w.name || "")}" placeholder="аванс" aria-label="Назва">
+    <input type="text" inputmode="numeric" data-f="from" value="${w.from || ""}" placeholder="20" aria-label="З числа">
+    <span class="muted">–</span>
+    <input type="text" inputmode="numeric" data-f="to" value="${w.to || ""}" placeholder="25" aria-label="По число">
+    <button class="icon-btn" data-win-del aria-label="Прибрати">${icon("x", 16)}</button></div>`;
+
+function windows() {
+  return `<div class="card"><div class="fin-h"><span>Коли приходять гроші</span></div>
+    <div class="muted">Числа місяця. «На день» рахується до початку наступного вікна; прийшли раніше — бот одразу бере наступне</div>
+    <div data-wins>${data.s.salary.map(winRow).join("")}</div>
+    <div class="grid two gap"><button data-win-add>+ Вікно</button><button class="main" data-win-save>Зберегти</button></div>
+    <label class="field gap"><span>Зарплата — надходження від</span>
+      <input type="text" inputmode="decimal" data-value="salary_min" value="${data.s.salary_min}"></label></div>`;
+}
+
+function billForm(b) {
+  const once = Boolean(b.date);
+  return `<div class="edit" data-once="${once}">
+    <label class="field"><span>Назва</span><input type="text" data-f="name" value="${esc(b.name || "")}"></label>
+    <label class="field"><span>Сума</span><input type="text" inputmode="decimal" data-f="sum" value="${b.sum || ""}"></label>
+    <div class="seg"><button data-once-set="0" class="${once ? "" : "on"}">щомісяця</button><button data-once-set="1" class="${once ? "on" : ""}">один раз</button></div>
+    <label class="field" data-show="month"><span>Число місяця</span><input type="text" inputmode="numeric" data-f="day" value="${b.day || ""}"></label>
+    <label class="field" data-show="month"><span>До (якщо закінчиться)</span><input type="date" data-f="until" value="${b.until || ""}"></label>
+    <label class="field" data-show="once"><span>Дата</span><input type="date" data-f="date" value="${b.date || ""}"></label>
+    <label class="field"><span>Текст у виписці</span><input type="text" data-f="match" value="${esc(b.match || "")}" placeholder="щоб бот бачив, що сплачено"></label>
+    <div class="grid two"><button class="danger" data-bill-del>${b.id ? "Видалити" : "Скасувати"}</button><button class="main" data-bill-save>Зберегти</button></div></div>`;
+}
+
+function billsSet() {
+  const list = data.s.bills;
+  const when = b => b.date ? dm(b.date) : `щомісяця ${b.day}-го${b.until ? ", до " + dm(b.until) : ""}`;
+  return `<div class="card"><div class="fin-h"><span>Обов'язкові платежі</span>
+      <span class="muted push">${money(list.filter(b => !b.date).reduce((s, b) => s + b.sum, 0))} / міс</span></div>
+    ${list.map(b => `<div class="fin-row tap col" data-set-bill="${esc(b.id)}">
+      <div class="line"><div class="grow"><div>${esc(b.name)}</div><div class="muted">${when(b)}${b.match ? ` · «${esc(b.match)}»` : ""}</div></div><b>${money(b.sum)}</b></div>
+      ${opened.bill === b.id ? billForm(b) : ""}</div>`).join("")}
+    ${opened.bill === "new" ? `<div class="fin-row col" data-set-bill="new">${billForm({})}</div>` : `<button class="wide gap" data-bill-add>+ Платіж</button>`}</div>`;
+}
+
+function ruleForm(r) {
+  return `<div class="edit">
+    <label class="field"><span>Текст в описі</span><input type="text" data-f="match" value="${esc(r.match || "")}"></label>
+    <div class="seg">${DIRS.map(([k, n]) => `<button data-dir="${k}" class="${(r.dir || "") === k ? "on" : ""}">${n}</button>`).join("")}</div>
+    <div class="chips">${Object.keys(data.kinds).map(k => `<button data-rule-kind="${k}" class="${r.kind === k ? "on" : ""}">${esc(kindName(k))}</button>`).join("")}</div>
+    <div class="grid two"><button class="danger" data-rule-del>${r.match ? "Видалити" : "Скасувати"}</button><button class="main" data-rule-save>Зберегти</button></div></div>`;
+}
+
+function rulesSet() {
+  const dir = { in: "надходження", out: "витрата" };
+  return `<div class="card"><div class="fin-h"><span>Правила</span></div>
+    <div class="muted">Операція з таким текстом завжди цього виду: зарплата, від рідних, повернули борг…</div>
+    ${data.s.rules.map((r, i) => `<div class="fin-row tap col" data-set-rule="${i}">
+      <div class="line"><div class="grow"><div>«${esc(r.match)}»</div><div class="muted">${dir[r.dir] || "будь-що"}</div></div>
+      <span class="fin-kind k-${r.kind}">${esc(kindName(r.kind))}</span></div>
+      ${opened.rule === String(i) ? ruleForm(r) : ""}</div>`).join("")}
+    ${opened.rule === "new" ? `<div class="fin-row col" data-set-rule="new">${ruleForm({ kind: "salary", dir: "in" })}</div>` : `<button class="wide gap" data-rule-add>+ Правило</button>`}</div>`;
+}
+
+function alertsSet() {
+  const s = data.s;
+  return `<div class="card"><div class="fin-h"><span>Повідомлення в боті</span></div>
+    <div class="setting"><div><div>Великі й незвичні витрати</div><div class="muted">і коли прийшли гроші</div></div>
+      <button class="switch ${s.alerts ? "on" : ""}" data-alerts aria-label="Сповіщення про витрати"></button></div>
+    <label class="field"><span>Велика витрата — від</span><input type="text" inputmode="decimal" data-value="big" value="${s.big}"></label>
+    <label class="field"><span>Вечірній підсумок о, год</span><input type="text" inputmode="numeric" data-value="evening" value="${s.evening ?? ""}" placeholder="вимкнено"></label>
+    <label class="field"><span>Гроші запізнюються після, дн</span><input type="text" inputmode="numeric" data-value="late_days" value="${s.late_days}"></label></div>`;
+}
+
+function renderSet() {
+  if (!data) return;
+  setBody.innerHTML = windows() + billsSet() + rulesSet() + alertsSet();
+  wireWindows();
+  wireBills();
+  wireRules();
+  // single values are saved when the field is left
+  $$("[data-value]", setBody).forEach(i => i.onchange = () => {
+    const v = i.value.trim();
+    put(i.dataset.value, i.dataset.value === "evening" && !v ? "off" : num(v));
+  });
+  $("[data-alerts]", setBody).onclick = e => {
+    const on = e.currentTarget.classList.toggle("on");
+    put("alerts", on);
+  };
+}
+
+function wireWindows() {
+  const box = $("[data-wins]", setBody);
+  const wireDel = () => $$("[data-win-del]", box).forEach(x => x.onclick = () => x.closest("[data-win]").remove());
+  wireDel();
+  $("[data-win-add]", setBody).onclick = () => { box.insertAdjacentHTML("beforeend", winRow()); wireDel(); };
+  $("[data-win-save]", setBody).onclick = () => {
+    const list = $$("[data-win]", box).map(r => ({
+      name: $("[data-f=name]", r).value.trim(), from: num($("[data-f=from]", r).value), to: num($("[data-f=to]", r).value),
+    }));
+    if (list.some(w => !(w.from >= 1 && w.from <= 31 && w.to >= 1 && w.to <= 31))) return toast("Числа — від 1 до 31", true);
+    put("salary", list);
+  };
+}
+
+function wireBills() {
+  $$("[data-set-bill]", setBody).forEach(r => r.onclick = e => {
+    if (e.target.closest(".edit") || r.dataset.setBill === "new") return;
+    opened.bill = opened.bill === r.dataset.setBill ? null : r.dataset.setBill;
+    renderSet();
+  });
+  $("[data-bill-add]", setBody)?.addEventListener("click", () => { opened.bill = "new"; renderSet(); });
+  const box = $("[data-set-bill] .edit", setBody);
+  if (!box) return;
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const show = () => $$("[data-show]", box).forEach(el => el.hidden = (el.dataset.show === "once") !== (box.dataset.once === "true"));
+  show();
+  $$("[data-once-set]", box).forEach(x => x.onclick = () => {
+    box.dataset.once = x.dataset.onceSet === "1";
+    $$("[data-once-set]", box).forEach(y => y.classList.toggle("on", y === x));
+    show();
+  });
+  const list = data.s.bills, id = opened.bill;
+  $("[data-bill-save]", box).onclick = () => {
+    const f = n => $(`[data-f=${n}]`, box).value.trim();
+    const bill = { name: f("name"), sum: num(f("sum")), match: f("match") };
+    if (id !== "new") bill.id = id;
+    if (box.dataset.once === "true") bill.date = f("date");
+    else Object.assign(bill, { day: num(f("day")), until: f("until") });
+    if (!bill.name || !(bill.sum > 0)) return toast("Вкажи назву і суму", true);
+    if (bill.date === "" || (!("date" in bill) && !(bill.day >= 1 && bill.day <= 31))) return toast("Вкажи число або дату", true);
+    opened.bill = null;
+    put("bills", id === "new" ? [...list, bill] : list.map(x => x.id === id ? bill : x));
+  };
+  $("[data-bill-del]", box).onclick = async () => {
+    if (id === "new") { opened.bill = null; return renderSet(); }
+    if (!await confirm(`Видалити платіж «${list.find(x => x.id === id).name}»?`)) return;
+    opened.bill = null;
+    put("bills", list.filter(x => x.id !== id));
+  };
+}
+
+function wireRules() {
+  $$("[data-set-rule]", setBody).forEach(r => r.onclick = e => {
+    if (e.target.closest(".edit") || r.dataset.setRule === "new") return;
+    opened.rule = opened.rule === r.dataset.setRule ? null : r.dataset.setRule;
+    renderSet();
+  });
+  $("[data-rule-add]", setBody)?.addEventListener("click", () => { opened.rule = "new"; renderSet(); });
+  const box = $("[data-set-rule] .edit", setBody);
+  if (!box) return;
+  const list = data.s.rules, i = opened.rule;
+  const pickOne = sel => $$(sel, box).forEach(x => x.onclick = () => $$(sel, box).forEach(y => y.classList.toggle("on", y === x)));
+  pickOne("[data-dir]");
+  pickOne("[data-rule-kind]");
+  $("[data-rule-save]", box).onclick = () => {
+    const rule = { match: $("[data-f=match]", box).value.trim(), kind: $("[data-rule-kind].on", box)?.dataset.ruleKind };
+    const dir = $("[data-dir].on", box)?.dataset.dir;
+    if (dir) rule.dir = dir;
+    if (!rule.match || !rule.kind) return toast("Вкажи текст і вид", true);
+    opened.rule = null;
+    put("rules", i === "new" ? [...list, rule] : list.map((r, n) => String(n) === i ? rule : r));
+  };
+  $("[data-rule-del]", box).onclick = () => {
+    opened.rule = null;
+    if (i === "new") return renderSet();
+    put("rules", list.filter((r, n) => String(n) !== i));
+  };
 }

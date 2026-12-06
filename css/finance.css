@@ -1,51 +1,105 @@
-.cat { display: grid; grid-template-columns: 110px 1fr 64px 10px; gap: 8px; align-items: center;
-       padding: 6px 0; font-size: 13px; }
-.cat .bar { margin: 0; }
-.cat span:nth-child(3) { text-align: right; }
-[data-detail] { cursor: pointer; }
-[data-detail]:active { opacity: .7; }
-.save { margin: 8px 0; padding: 10px; border-radius: var(--r-ctl); background: var(--btn); }
-
-/* goals: a bar each, the pace under it and a line about the deadline (green on track, red behind) */
-.goal { padding: 12px 0; border-top: 1px solid var(--btn); }
-.goal:first-of-type { border: 0; padding-top: 6px; }
-.goal .bar { margin: 8px 0 6px; }
-.goal-need { margin-top: 6px; font-size: 13px; padding: 6px 10px; border-radius: 10px; }
-.goal-need.ok { background: rgba(121, 217, 138, .12); color: var(--good); }
-.goal-need.late { background: rgba(255, 116, 108, .12); color: var(--bad); }
-
-/* what is left till the salary, under today's bar */
-.allow { border-top: 1px solid var(--btn); padding-top: 10px; display: grid; gap: 4px; font-size: 13px; }
+/* money: the answer on top (a day's money or what is missing), the math under it, then the details.
+   tone of the money: green plenty, blue ok, amber tight, red short */
 .minus { color: var(--bad); }
 
+.fin-hero { padding: 18px; }
+.fin-hero.tone-good { --tone: var(--good); }
+.fin-hero.tone-blue { --tone: var(--blue); }
+.fin-hero.tone-amber { --tone: var(--amber); }
+.fin-hero.tone-bad { --tone: var(--bad); }
+.fin-tone { display: flex; gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.45; }
+.fin-tone i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--tone, var(--blue));
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone, var(--blue)) 20%, transparent); transform: translateY(-1px); }
+.fin-num { margin-top: 14px; font-size: 44px; font-weight: 300; letter-spacing: -.04em; line-height: 1; }
+.fin-num small { display: block; margin-top: 6px; font-size: 13px; letter-spacing: 0; color: var(--hint); font-weight: 400; }
+.fin-today { margin-top: 16px; font-size: 13px; }
+.fin-today .bar { margin-top: 8px; }
 
-/* till the salary: a column a day; green within the day's money, red over it, an empty box for what is allowed */
-.till { display: block; margin-top: 8px; overflow: visible; }
-.till text { font-size: 11px; fill: var(--hint); }
-.till .ok { fill: var(--good); }
-.till .over { fill: var(--bad); }
-.till .plain { fill: var(--blue); opacity: .75; }
-.till .allowed { fill: rgba(159, 208, 242, .07); stroke: var(--blue); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
-.till .allowed.today { stroke-dasharray: none; opacity: 1; }
-.till .limit { stroke: var(--blue); stroke-width: 1; stroke-dasharray: 2 4; opacity: .5; }
-.till .val { font-size: 10px; fill: var(--text); }
-.till .bill { fill: var(--pink); font-size: 10px; }
-.till .now { fill: var(--text); font-weight: 600; }
-.till .weekend { fill: var(--pink); opacity: .8; }
-.till .pay { font-size: 11px; font-weight: 600; fill: var(--pink); }
-.pace { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 12px; }
-.pace.ahead { background: rgba(121, 217, 138, .14); color: var(--good); }
-.pace.behind { background: rgba(255, 116, 108, .14); color: var(--bad); }
-.tlegend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 12px; }
-.tlegend .sq { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-.tlegend .sq.ok { background: var(--good); }
-.tlegend .sq.over { background: var(--bad); }
-.tlegend .sq.plain { background: var(--blue); opacity: .75; }
-.tlegend .sq.allowed { border: 1px dashed var(--blue); }
-.forecast { font-size: 14px; line-height: 1.45; }
-.till .left { font-size: 10px; fill: var(--blue); }
-.till .left.neg { fill: var(--bad); }
-.till .hit { fill: transparent; cursor: pointer; }
-.till .hit.on { fill: rgba(159, 208, 242, .08); }
-.tip { margin-top: 6px; font-size: 13px; min-height: 18px; }
-.left-key { color: var(--blue); font-size: 11px; font-weight: 400; }
+.fin-math, .fin-sub { display: grid; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fin-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.fin-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-line b { font-weight: 500; white-space: nowrap; }
+.fin-line.total { padding-top: 6px; border-top: 1px dashed var(--line); }
+.fin-line.total b { font-weight: 600; }
+.fin-line.minus b { color: var(--bad); }
+.fin-line.muted { color: var(--hint); font-size: 13px; }
+.fin-line.muted b { color: var(--text); font-weight: 400; }
+
+.fin-period { margin-top: 14px; }
+.fin-period .bar { margin: 0 0 6px; height: 4px; }
+.fin-period .bar i { background: var(--tone, var(--blue)); opacity: .7; }
+.fin-period .line { font-size: 12px; }
+.fin-pace { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--hint); }
+
+/* section head: a name and a quiet note on the right */
+.fin-h { display: flex; align-items: baseline; gap: 8px; font-weight: 600; margin-bottom: 8px; }
+.fin-h .muted { font-weight: 400; text-align: right; }
+
+.fin-row { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.fin-h + .fin-row, .muted + .fin-row { border-top: 0; }
+.fin-row.col { display: block; }
+.fin-row b { font-weight: 500; white-space: nowrap; }
+.fin-row .bar { margin-top: 8px; height: 4px; }
+.fin-row.tap:active, .fin-op.tap:active { opacity: .75; }
+
+.fin-cat { display: grid; grid-template-columns: minmax(0, 120px) 1fr auto; gap: 10px; align-items: center; padding: 4px 0; font-size: 13px; }
+.fin-cat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-cat .bar { margin: 0; height: 5px; }
+.fin-cat b { font-weight: 400; min-width: 52px; text-align: right; }
+
+.fin-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }
+.fin-pair .big { margin-top: 2px; }
+.fin-jar { padding: 8px 0; }
+.fin-jar + .fin-jar { border-top: 1px solid var(--line); }
+.fin-jar .bar { margin-top: 6px; height: 4px; }
+.fin-jar .muted { margin-top: 2px; }
+
+/* operations: a row each, the kind as a chip; tap opens the kind picker under it */
+.fin-seg { margin: 4px 0 6px; overflow-x: auto; }
+.fin-seg button { flex: 1; white-space: nowrap; }
+.fin-op { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.fin-seg + .fin-op { border-top: 0; }
+.fin-op.open { background: linear-gradient(var(--raised), var(--raised)) padding-box; margin: 0 -10px; padding: 10px;
+               border-radius: var(--r-ctl); border-top-color: transparent; }
+.fin-op.open + .fin-op { border-top-color: transparent; }
+.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-amt { display: grid; justify-items: end; gap: 3px; flex: none; }
+.fin-amt b { font-weight: 500; }
+.fin-kind { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--btn); color: var(--hint); white-space: nowrap; }
+.fin-kind.mine { box-shadow: inset 0 0 0 1px currentColor; }
+.fin-kind.k-bill, .fin-kind.k-interest { background: rgba(245, 198, 214, .12); color: var(--pink); }
+.fin-kind.k-jar, .fin-kind.k-own, .fin-kind.k-transit { background: rgba(169, 212, 245, .1); color: var(--blue); }
+.fin-kind.k-lent, .fin-kind.k-cash { background: rgba(243, 213, 155, .12); color: var(--amber); }
+.fin-kind.k-salary, .fin-kind.k-family, .fin-kind.k-income { background: rgba(147, 219, 165, .12); color: var(--green); }
+.fin-kind.k-back, .fin-kind.k-refund { background: rgba(147, 219, 165, .08); color: var(--good); }
+.fin-check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--hint); cursor: pointer; }
+.fin-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
+
+button.link { background: none; padding: 6px 0; color: var(--blue); font-size: 13px; display: inline-flex; align-items: center; justify-self: start; }
+button.wide { width: 100%; }
+
+/* form fields: a quiet label over the input */
+.field { display: grid; gap: 5px; font-size: 12px; color: var(--hint); }
+.field input { font-size: 15px; }
+input[type=date] { padding: 12px; border-radius: var(--r-ctl); border: 0; background: var(--btn); color: var(--text);
+                   font: inherit; color-scheme: dark; min-width: 0; }
+
+/* pay windows: name, from, to */
+.fin-win { display: grid; grid-template-columns: 1fr 56px auto 56px 40px; gap: 8px; align-items: center; margin-top: 8px; }
+.fin-win input { text-align: center; padding: 12px 8px; }
+.fin-win input[data-f=name] { text-align: left; padding: 12px 14px; }
+
+/* 14 days: a bar a day, red when far over the usual day, a dashed line for the usual and for today's money */
+.fin-chart { display: block; margin-top: 6px; overflow: visible; }
+.fin-chart text { font-size: 10px; }
+.fin-chart .ok { fill: var(--blue); opacity: .8; }
+.fin-chart .over { fill: var(--bad); }
+.fin-chart line.usual { stroke: var(--hint); stroke-width: 1; stroke-dasharray: 2 4; }
+.fin-chart line.limit { stroke: var(--good); stroke-width: 1; stroke-dasharray: 4 3; opacity: .7; }
+.fin-chart text.now { fill: var(--text); font-weight: 600; }
+.fin-chart .hit { fill: transparent; cursor: pointer; }
+.fin-chart .hit.on { fill: rgba(169, 212, 245, .08); }
+.fin-keys { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0 2px; font-size: 12px; color: var(--hint); }
+.fin-key { display: inline-flex; align-items: center; gap: 6px; }
+.fin-key i { width: 14px; border-top: 1px dashed var(--hint); }
+.fin-key.limit i { border-top-color: var(--good); }

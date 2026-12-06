@@ -15,7 +15,7 @@ Static page on GitHub Pages, no build step.
   cards a step lighter with a hairline edge. Pastel blue is the main accent, soft pink the second.
   Tokens are at the top of `css/base.css`, the font is Onest (self-hosted in `fonts/`, Cyrillic and Latin).
 - Home, top to bottom: power (state, the station's charge, watts), the lamp with its controls, band and money as two tiles,
-  reminders (repeat and silence open on tap), then prices and system status as rows of one card.
+  reminders (repeat and silence open on tap), then vacancies and system status as rows of one card.
 - The state light: a home card can glow softly in its corner, the color is live state set as `--glow`
   (the lamp glows in its own color, power blue or red, money green or red).
 - Each card shows the state at a glance and opens its own screen on tap; screens slide in, presses scale a little,
@@ -31,7 +31,6 @@ index.html            shell, loads css and js/main.js
 css/base.css          design tokens, font, shared components: cards, tiles, card head, switch, segmented, chips, ranges, bars
 css/finance.css       finance screens
 css/power.css         power screen
-css/prices.css        snack prices screen
 js/main.js            entry point, home layout, the no-link strip
 js/icons.js           the icon set
 js/tg.js              telegram webapp helpers
@@ -45,8 +44,9 @@ js/sections/*.js      one file per feature: power, lamp, finance, reminders, ans
 battery for 24 hours, outages for 7 days (what happened vs the schedule) and the upcoming schedule.
 Data comes from the bot on request `station-panel` (`station-panel:force` skips the cache).
 `sections/finance.js`: `fin-panel`, `fin-panel:force` also pulls a new monobank statement.
-`sections/prices.js`: energy drinks 0.5 and bars at Silpo and Novus, cheapest first; `prices-panel`,
-`prices-panel:force` checks the shops again.
+Changes go as `fin-act:<action>` and the bot answers with a fresh `fin`: `put:<key>:<json>` (pay windows, bills,
+rules, loans, alerts), `mark:<op>:<kind>[:<bill>]` (what an operation really was, empty kind resets it),
+`lend:<op>:<who>[:<text>]` (money lent, its returns are found by the text). The second screen edits the settings.
 
 A new feature is a new file in `js/sections/` with `mount(home)`, plus its place in `LAYOUT` in `main.js`.
 Sections with their own screen create it with `screen(id, title, { refresh })` and open it with `open(id)`.

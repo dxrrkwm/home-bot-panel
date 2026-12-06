@@ -10,7 +10,7 @@ Static HTML/CSS/ES modules on GitHub Pages, no build step. Telegram WebApp JS, m
 One person: the owner of the home bot. Uses it many times a day, often in the dark, half-awake, or between 12-hour shifts. Knows every feature; does not need onboarding.
 
 ## Product Purpose
-A remote control and glance board for one flat: power station and outages, the lamp, the fitness band and sleep, money until payday, snack prices, reminders, and the bot's own health. Commands go to the bot over MQTT, sealed with a key from the button url.
+A remote control and glance board for one flat: power station and outages, the lamp, the fitness band and sleep, money until payday, reminders, and the bot's own health. Commands go to the bot over MQTT, sealed with a key from the button url.
 
 ## Positioning
 A personal tool, not a product for sale. It should feel calm and cared for, like a well-made phone utility, not like an admin panel or a crypto dashboard.
