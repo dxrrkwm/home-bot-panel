@@ -92,10 +92,16 @@ function job(j) {
   </article>`;
 }
 
+// the latest step from the mail; a plain application still offers "they said no"
+const STEPS = { reply: "відповіли", test: "тестове", interview: "співбесіда", offer: "офер" };
+
 function applied(a) {
+  const step = STEPS[a.status];
   const right = a.refused
     ? `<span class="refused">відмова</span>`
-    : `<button class="fix" data-refuse="${esc(a.id)}">Відмовили</button>`;
+    : step
+      ? `<span class="step ${a.status}">${step}</span>`
+      : `<button class="fix" data-refuse="${esc(a.id)}">Відмовили</button>`;
   return `<div class="status-row" data-url="${esc(a.url)}">
     <div class="grow"><div class="one-line">${esc(a.title || a.company)}</div>
       <div class="muted">${esc(a.company)} · ${esc(a.date)}</div></div>${right}</div>`;

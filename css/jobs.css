@@ -37,6 +37,8 @@
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-row[data-url] { cursor: pointer; }
 .refused { color: var(--bad); font-size: 12px; flex: none; }
+.step { flex: none; font-size: 12px; padding: 3px 9px; border-radius: 999px; color: var(--blue); background: rgba(169, 212, 245, .12); }
+.step.interview, .step.offer { color: var(--good); background: rgba(134, 214, 154, .14); }
 .fold { margin: 14px 4px 6px; }
 .hidden-list { padding: 4px 0 8px; }
 .hidden-list button { color: var(--hint); }
