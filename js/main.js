@@ -1,3 +1,4 @@
+import "./typefix.js";
 import { tg, paint } from "./tg.js";
 import { onFailure, onStatus, listen, connected } from "./bus.js";
 import { $, toast } from "./ui.js";
