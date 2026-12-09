@@ -2,6 +2,7 @@
 import { send, request, on, connected } from "../bus.js";
 import { confirm } from "../tg.js";
 import { $, $$, esc, loading, screen, open, isOpen, toast, busy } from "../ui.js";
+import { whenPicker, dayName } from "../when.js";
 
 const REPEAT = [[5, "5 хв"], [10, "10 хв"], [30, "30 хв"], [60, "1 год"], [0, "раз"]];
 
@@ -11,23 +12,16 @@ let items = [];
 let editing = null;
 
 const pad = n => String(n).padStart(2, "0");
-const local = ts => {
-  const d = new Date(ts * 1000);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 const when = ts => {
-  const d = new Date(ts * 1000), today = new Date();
-  const day = d.toDateString() === today.toDateString() ? "сьогодні"
-    : d.toDateString() === new Date(today.getTime() + 864e5).toDateString() ? "завтра"
-    : d.toLocaleDateString("uk-UA", { day: "numeric", month: "short" });
-  return `${day}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const d = new Date(ts * 1000);
+  return `${dayName(d)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const repeatText = m => !m ? "без повтору" : m % 60 ? `кожні ${m} хв` : `кожні ${m / 60} год`;
 
 function form(r) {
   return `<div class="edit">
     <textarea data-f="text" rows="3">${esc(r.text)}</textarea>
-    <input type="datetime-local" data-f="ts" value="${local(r.ts)}">
+    <div data-when></div>
     <div class="muted">Повтор, поки не натиснеш «Зроблено»</div>
     <div class="chips">${REPEAT.map(([m, label]) =>
       `<button data-every="${m}" class="${m === r.every ? "on" : ""}">${label}</button>`).join("")}</div>
@@ -57,14 +51,19 @@ function render() {
 
 function wire(box, r) {
   let every = r.every;
+  const at = whenPicker($("[data-when]", box), r.ts);
   $$("[data-every]", box).forEach(b => b.onclick = () => {
     every = Number(b.dataset.every);
     $$("[data-every]", box).forEach(x => x.classList.toggle("on", x === b));
   });
   $("[data-save]", box).onclick = () => {
-    const ts = Math.round(new Date($("[data-f=ts]", box).value).getTime() / 1000);
     const text = $("[data-f=text]", box).value.trim();
-    if (!text || !ts) return toast("Вкажи текст і час");
+    if (!text) return toast("Напиши текст нагадування", true);
+    const d = at.value();
+    if (!d) return toast(at.error(), true);
+    const ts = Math.round(d.getTime() / 1000);
+    // an overdue one may keep its time, a new time must be ahead
+    if (Math.abs(ts - r.ts) >= 60 && at.error()) return toast(at.error(), true);
     editing = null;
     send("remedit:" + JSON.stringify({ id: r.id, text, ts, every }), done);
   };

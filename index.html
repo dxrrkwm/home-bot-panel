@@ -11,7 +11,7 @@
 // github pages and the telegram webview cache files for 10 min, so every file gets ?v=<panel_version>
 // from the button url: a new version means new urls. Keep these lists in sync with the files.
 const CSS = ["base", "finance", "power", "sleep", "band", "jobs"];
-const JS = ["main", "typefix", "tg", "bus", "seal", "ui", "icons",
+const JS = ["main", "typefix", "tg", "bus", "seal", "ui", "icons", "when",
             "sections/answer", "sections/health", "sections/finance", "sections/lamp", "sections/power", "sections/reminders", "sections/remlist", "sections/sleep", "sections/band", "sections/jobs"];
 const v = new URLSearchParams(location.search).get("v") || Date.now();
 const url = path => new URL(`${path}?v=${v}`, location.href).href;

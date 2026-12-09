@@ -4,6 +4,7 @@ import { $, $$, head, toast } from "../ui.js";
 import { haptic } from "../tg.js";
 import { ask } from "./answer.js";
 import { openList } from "./remlist.js";
+import { whenPicker, botDate } from "../when.js";
 
 const SOON = ["15 хв", "30 хв", "1 год", "2 год"];
 // repeat until "done" in the chat; minutes, 0 = once, "" = own value
@@ -30,12 +31,9 @@ export function mount(home) {
       <button id="remind" aria-label="Нагадати">${icon("arrowUp", 20)}</button></div>
     <div class="chips gap">
       ${SOON.map(s => `<button data-in="${s}" class="${s === "30 хв" ? "on" : ""}">${s}</button>`).join("")}
-      <button data-in="">о…</button>
+      <button data-in="">${icon("calendar", 15)} дата</button>
     </div>
-    <div class="line gap" id="atLine" hidden>
-      <input type="text" id="at" inputmode="numeric" placeholder="20:00" maxlength="5">
-      <div class="chips"><button id="tomorrow">завтра</button></div>
-    </div>
+    <div class="gap" id="atBox" hidden></div>
     <button class="link fold gap" id="repeatFold">${icon("chevron", 14)}<span id="repeatText"></span></button>
     <div id="repeatBox" hidden>
       <div class="chips">
@@ -63,7 +61,8 @@ export function mount(home) {
     </div></div>`);
 
   const root = $("#reminders");
-  let when = "30 хв", tomorrow = false, every = REPEAT_DEFAULT;
+  let when = "30 хв", every = REPEAT_DEFAULT;
+  const at = whenPicker($("#atBox"));
 
   const fold = (button, box) => {
     box.hidden = !box.hidden;
@@ -95,28 +94,15 @@ export function mount(home) {
     $$("[data-in]", root).forEach(x => x.classList.toggle("on", x === b));
     haptic("select");
     when = b.dataset.in;
-    $("#atLine").hidden = Boolean(when);
-    if (!when) $("#at").focus();
+    $("#atBox").hidden = Boolean(when);
   });
-  $("#tomorrow").onclick = e => {
-    tomorrow = !tomorrow;
-    e.target.classList.toggle("on", tomorrow);
-  };
-  $("#at").oninput = e => {
-    const v = e.target.value.replace(/\D/g, "").slice(0, 4);
-    e.target.value = v.length > 2 ? v.slice(0, 2) + ":" + v.slice(2) : v;
-  };
   $("#remind").onclick = () => {
     const what = $("#what").value.trim();
     if (!what) return toast("Напиши, що нагадати");
-    let at = "через " + when;
-    if (!when) {
-      if (!/^\d{1,2}:\d{2}$/.test($("#at").value)) return toast("Вкажи час, напр. 20:00");
-      at = (tomorrow ? "завтра " : "") + $("#at").value;
-    }
+    if (!when && at.error()) return toast(at.error(), true);
     const rep = repeat();
     if (rep === null) return toast("Вкажи, як часто повторювати, напр. 15");
-    send(`нагадай ${at} ${what}${rep}`, d => toast(d.text.split("\n")[0]));
+    send(`нагадай ${when ? "через " + when : botDate(at.value())} ${what}${rep}`, d => toast(d.text.split("\n")[0]));
     $("#what").value = "";
   };
   $("#what").onkeydown = e => e.key === "Enter" && $("#remind").click();
