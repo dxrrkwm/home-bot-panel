@@ -92,7 +92,7 @@ function renderCard() {
     [label, value] = [over ? "Сьогодні понад" : "Сьогодні можна", money(Math.abs(b.left_today))];
     bar = `<div class="bar"><i class="${over ? "bad" : "good"}" style="width:${Math.min(100, 100 * b.spent / b.per_day)}%"></i></div>`;
   } else if (b.free < 0) {
-    [label, value] = ["Бракує до грошей", money(-b.free)];
+    [label, value] = b.short ? ["Бракує до грошей", money(b.short)] : ["Із запасу", money(-b.free)];
   } else {
     [label, value] = ["Вільних нема", "0"];
   }
@@ -120,7 +120,7 @@ function hero() {
   const b = data.b, p = b.period, [cls, glow] = TONE[b.tone] || TONE.ok;
   const big = b.per_day > 0
     ? `<div class="fin-num">${money(b.per_day)}<small>грн на день до ${till(p)}</small></div>`
-    : `<div class="fin-num ${b.free < 0 ? "minus" : ""}">${b.free < 0 ? "−" + money(-b.free) : "0"}<small>${b.free < 0 ? "бракує до наступних грошей" : "вільних до наступних грошей"}</small></div>`;
+    : `<div class="fin-num ${b.free < 0 ? "minus" : ""}">${b.free < 0 ? "−" + money(-b.free) : "0"}<small>${b.free < 0 ? (b.short === 0 ? "візьметься із запасу" : "бракує до наступних грошей") : "вільних до наступних грошей"}</small></div>`;
   const over = b.left_today < 0;
   const today = b.per_day > 0 ? `<div class="fin-today">
       <div class="line"><span>Сьогодні ${money(b.spent)} з ${money(b.per_day)}</span>
