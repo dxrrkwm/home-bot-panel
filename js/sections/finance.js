@@ -132,6 +132,7 @@ function hero() {
     <div class="fin-math">
       ${line("На картці з ранку", money(b.base))}
       ${b.owe ? line(`Віддати до ${till(p)}`, "−" + money(b.owe)) : ""}
+      ${b.keep ? line("Запас, не чіпати", "−" + money(b.keep)) : ""}
       ${line("Вільно", sign(b.free), b.free < 0 ? "minus total" : "total")}
       ${b.free > 0 ? line(`÷ ${p.days} дн`, `${money(b.per_day)} на день`, "muted") : ""}
     </div>
@@ -411,6 +412,8 @@ function windows() {
     <div class="muted">Числа місяця. «На день» рахується до початку наступного вікна; прийшли раніше — бот одразу бере наступне</div>
     <div data-wins>${data.s.salary.map(winRow).join("")}</div>
     <div class="grid two gap"><button data-win-add>+ Вікно</button><button class="main" data-win-save>Зберегти</button></div>
+    <label class="field gap"><span>Запас на картці — не рахувати в «на день»</span>
+      <input type="text" inputmode="decimal" data-value="keep" value="${data.s.keep || 0}"></label>
     <label class="field gap"><span>Зарплата — надходження від</span>
       <input type="text" inputmode="decimal" data-value="salary_min" value="${data.s.salary_min}"></label></div>`;
 }
