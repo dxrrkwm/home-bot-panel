@@ -1,6 +1,6 @@
 # home-bot-panel
 
-Telegram Mini App for my home bot: power station and outages, lamp, finances, reminders.
+Telegram Mini App for my home bot: power station and outages, lamp, the band, reminders. Money lives in the Lavekha app.
 Static page on GitHub Pages, no build step.
 
 ## How it works
@@ -22,14 +22,13 @@ Static page on GitHub Pages, no build step.
   everything still with `prefers-reduced-motion`. [Lucide](https://lucide.dev) icons from `js/icons.js`, no emoji in the ui.
 - No link to the broker: a strip on top says the data is the last known. Failed commands: a red toast and an error haptic.
 - Screens have a back button and, where data comes from the bot, a refresh button. Automatic refresh stays rare
-  (power: every 30 s while open, finance: on open if the statement is older than 15 min).
+  (power: every 30 s while open).
 
 ## Structure
 
 ```
 index.html            shell, loads css and js/main.js
 css/base.css          design tokens, font, shared components: cards, tiles, card head, switch, segmented, chips, ranges, bars
-css/finance.css       finance screens
 css/power.css         power screen
 js/main.js            entry point, home layout, the no-link strip
 js/icons.js           the icon set
@@ -37,17 +36,12 @@ js/tg.js              telegram webapp helpers
 js/bus.js             transport: send commands, receive answers
 js/seal.js            decrypts bot data
 js/ui.js              dom helpers, card head, screens with back and refresh, toast
-js/sections/*.js      one file per feature: power, lamp, finance, reminders, answer (bot text as is)
+js/sections/*.js      one file per feature: power, lamp, band, reminders, answer (bot text as is)
 ```
 
 `sections/power.js`: is there power, station battery with input and output watts, AC / UPS / eco controls,
 battery for 24 hours, outages for 7 days (what happened vs the schedule) and the upcoming schedule.
 Data comes from the bot on request `station-panel` (`station-panel:force` skips the cache).
-`sections/finance.js`: `fin-panel`, `fin-panel:force` also pulls a new monobank statement.
-Changes go as `fin-act:<action>` and the bot answers with a fresh `fin`: `put:<key>:<json>` (pay windows, bills,
-rules, loans, alerts), `mark:<op>:<kind>[:<bill>]` (what an operation really was, empty kind resets it),
-`lend:<op>:<who>[:<text>]` (money lent, its returns are found by the text). The second screen edits the settings.
-
 A new feature is a new file in `js/sections/` with `mount(home)`, plus its place in `LAYOUT` in `main.js`.
 Sections with their own screen create it with `screen(id, title, { refresh })` and open it with `open(id)`.
 

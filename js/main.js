@@ -2,7 +2,6 @@ import "./typefix.js";
 import { tg, paint } from "./tg.js";
 import { onFailure, onStatus, listen, connected } from "./bus.js";
 import { $, toast } from "./ui.js";
-import * as finance from "./sections/finance.js";
 import * as lamp from "./sections/lamp.js";
 import * as power from "./sections/power.js";
 import * as reminders from "./sections/reminders.js";
@@ -10,9 +9,9 @@ import * as band from "./sections/band.js";
 import * as health from "./sections/health.js";
 import * as jobs from "./sections/jobs.js";
 
-// home, top to bottom: power, the lamp with its controls, band and money side by side,
+// home, top to bottom: power, the lamp with its controls, the band,
 // reminders, then the quieter things as rows of one card
-const LAYOUT = [power, lamp, [band, finance], reminders, { group: [jobs, health] }];
+const LAYOUT = [power, lamp, band, reminders, { group: [jobs, health] }];
 const OFFLINE_AFTER_MS = 4000;
 
 tg.ready();

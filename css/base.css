@@ -236,3 +236,5 @@ button:disabled { opacity: .45; }
 .cal-grid button:disabled { opacity: .35; cursor: default; }
 input.time { flex: 0 0 84px; width: 84px; text-align: center; }
 [data-sum].bad { color: var(--bad); }
+
+.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
