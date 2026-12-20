@@ -1,0 +1,29 @@
+/* food stock: tabs, rows with − / +, an inline editor under the row */
+.food-count { color: var(--blue); font-size: 13px; margin-right: 4px; }
+.food-tabs { display: flex; gap: 6px; margin: 4px 0 12px; overflow-x: auto; }
+.food-tabs button { flex: none; padding: 9px 14px; border-radius: 999px; font-size: 13px; }
+.food-tabs button.on { background: var(--blue); color: var(--on-blue); }
+.food-add { display: grid; grid-template-columns: 1fr 72px 76px 44px; gap: 6px; }
+.food-add input, .food-add select, .food-edit input, .food-edit select { min-width: 0; padding: 12px 10px; border-radius: var(--r-ctl); border: 0; outline: 0;
+  background: var(--btn); color: var(--text); font: inherit; font-size: 14px; }
+.food-add button { padding: 0; display: flex; align-items: center; justify-content: center; background: var(--blue); color: var(--on-blue); }
+.food-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.food-row:first-child { border: 0; }
+.food-row .grow { min-width: 0; cursor: pointer; }
+.food-name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.food-qty { color: var(--hint); font-size: 13px; margin-top: 2px; }
+.food-qty .soon { color: var(--amber); }
+.food-step { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.food-edit { display: none; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 0 12px; }
+.food-row-wrap.open .food-edit { display: grid; }
+.food-edit .full { grid-column: 1 / -1; }
+.food-edit .acts { grid-column: 1 / -1; display: flex; gap: 6px; }
+.food-edit .acts button { flex: 1; padding: 10px 4px; }
+.food-dish { padding: 12px 0; border-top: 1px solid var(--line); }
+.food-dish:first-child { border: 0; }
+.food-dish .line { align-items: center; }
+.food-dish .grow { min-width: 0; }
+.food-warn { color: var(--amber); font-size: 12px; margin-top: 3px; }
+textarea.food-text { width: 100%; box-sizing: border-box; min-height: 150px; padding: 12px 14px; border-radius: var(--r-ctl); border: 0; outline: 0;
+  background: var(--btn); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
+.food-msg { white-space: pre-wrap; font-size: 13px; color: var(--blue); margin-top: 10px; }

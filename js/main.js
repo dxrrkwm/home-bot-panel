@@ -8,10 +8,11 @@ import * as reminders from "./sections/reminders.js";
 import * as band from "./sections/band.js";
 import * as health from "./sections/health.js";
 import * as jobs from "./sections/jobs.js";
+import * as food from "./sections/food.js";
 
 // home, top to bottom: power, the lamp with its controls, the band,
 // reminders, then the quieter things as rows of one card
-const LAYOUT = [power, lamp, band, reminders, { group: [jobs, health] }];
+const LAYOUT = [power, lamp, band, reminders, { group: [jobs, food, health] }];
 const OFFLINE_AFTER_MS = 4000;
 
 tg.ready();
