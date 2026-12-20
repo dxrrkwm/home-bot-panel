@@ -24,7 +24,8 @@ let timer = null;
 const hm = mins => {
   if (mins == null) return "—";
   const h = Math.floor(mins / 60), m = Math.round(mins % 60);
-  return h ? `${h} год ${String(m).padStart(2, "0")} хв` : `${m} хв`;
+  const t = h ? (m ? `${h} год ${String(m).padStart(2, "0")} хв` : `${h} год`) : `${m} хв`;
+  return t.replace(/ /g, "\u00a0");  // keeps "8 год" from breaking apart
 };
 const since = ts => hm((Date.now() / 1000 - ts) / 60);
 
@@ -61,10 +62,11 @@ function renderCard(d) {
   const h = headline(d), s = d.station, on = s?.online;
   const card = $("#powerCard");
   card.style.setProperty("--glow", GLOW[h.cls] || "transparent");
-  const sub = on && s.mode === "supply" ? `все від станції · вистачить ≈ ${hm(d.est)}` : stationLine(d);
+  const off = h.cls === "off" && h.sub ? `${h.sub} без світла · ` : "";
+  const sub = off + (on && s.mode === "supply" ? `станції вистачить ≈ ${hm(d.est)}` : stationLine(d));
   const meta = on ? `<div class="power-meta"><div><span>вхід</span><b>${s.in} Вт</b></div><div><span>вихід</span><b>${s.out} Вт</b></div>
       ${s.temp != null ? `<div><span>t°</span><b>${s.temp}°</b></div>` : ""}<div class="push">${icon("chevron", 18)}</div></div>` : "";
-  card.innerHTML = `<div class="power-top"><div class="grow"><div class="power-state ${h.cls}">${h.text}${h.cls === "off" && h.sub ? ` · ${h.sub}` : ""}</div>
+  card.innerHTML = `<div class="power-top"><div class="grow"><div class="power-state ${h.cls}">${h.text}</div>
       <div class="h-sub">${esc(sub)}</div></div>
       <div class="power-pct">${on ? s.pct : "—"}<small>%</small></div></div>
     ${on ? `<div class="bar ${h.cls}"><i style="width:${s.pct}%"></i></div>` : ""}${meta}`;

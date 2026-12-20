@@ -6,7 +6,6 @@ const ORDER = ["bad", "warn", "ok", "off"];
 const WORDS = { bad: "не працює", warn: "увага", ok: "працює", off: "вимкнено" };
 // what can be fixed right from the row
 const FIX = {
-  mono: ["🔄 Оновити виписку", "Оновити виписку"],
   band: ["оновити сон", "Оновити сон"],
   station: ["station-panel:force", "Оновити станцію", true],
   quiet: ["тиша вимк", "Зняти тишу"],
@@ -29,7 +28,7 @@ function render(d) {
   busy(el, false);
   $("[data-note]", el).textContent = `перевірено о ${d.upd}`;
   const items = [...d.items].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
-  const fix = i => FIX[i.k] && (i.state === "bad" || i.state === "warn" || i.k === "quiet")
+  const fix = i => FIX[i.k] && (i.state === "bad" || i.state === "warn")
     ? `<button class="fix" data-fix="${i.k}">${FIX[i.k][1]}</button>` : "";
   body.innerHTML = `<div class="card status-hero ${d.worst}"><span class="status-dot big ${d.worst}"></span>
       <div><div class="h-title">${d.worst === "ok" || d.worst === "off" ? "Усе працює" : summary(d)}</div>

@@ -1,7 +1,7 @@
 /* one design code, dark only: a deep blue-black ground, cards a step lighter with a hairline edge.
    Pastel blue is the main accent, pink the second. Each home card can carry a soft glow in its corner,
    its color is live state (the lamp's color, power on or off), set from js as --glow.
-   meaning: --good fits / ok, --bad over / failed / no power, --green money in */
+   meaning: --good fits / ok, --bad over / failed / no power */
 @font-face { font-family: Onest; src: url(../fonts/onest-cyr.woff2) format("woff2"); font-weight: 100 900; font-display: swap;
              unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: Onest; src: url(../fonts/onest-lat.woff2) format("woff2"); font-weight: 100 900; font-display: swap;
@@ -103,7 +103,7 @@ button.link { background: none; padding: 6px 0; text-align: left; color: var(--h
 .list button { display: block; width: 100%; text-align: left; padding: 12px; margin-top: 8px; }
 
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chips button { padding: 9px 13px; border-radius: 999px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.chips button { min-height: 40px; padding: 0 13px; border-radius: 999px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .chips button.on { background: var(--blue); color: var(--on-blue); }
 svg .ok { fill: var(--good); }
 svg .over { fill: var(--bad); }
@@ -148,7 +148,7 @@ input::placeholder, textarea::placeholder { color: var(--hint); }
 /* lamp colors */
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatches-inline { display: contents; }
-.swatch { width: 36px; height: 36px; border-radius: 50%; padding: 0; flex: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px transparent; }
+.swatch { width: 40px; height: 40px; border-radius: 50%; padding: 0; flex: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px transparent; }
 .swatch.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .picker { position: relative; overflow: hidden;
           background: conic-gradient(#ff6b6b, #ffd36b, #8be38b, #6bd5ff, #8b8bff, #ff8bd5, #ff6b6b); }
@@ -238,3 +238,10 @@ input.time { flex: 0 0 84px; width: 84px; text-align: center; }
 [data-sum].bad { color: var(--bad); }
 
 .one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a row of short chips that must not wrap at 360 px */
+.chips.one-row { flex-wrap: nowrap; }
+.chips.one-row button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+
+/* lamp out of reach: the switch stays, the rest is dimmed */
+#lamp.down .range, #lamp.down .swatches, #lamp.down .chips { opacity: .35; pointer-events: none; }

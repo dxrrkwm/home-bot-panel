@@ -55,3 +55,4 @@ svg.ring text.temp { font-size: 11px; fill: var(--hint); }
 .power-meta span { display: block; color: var(--hint); font-size: 12px; }
 .power-meta b { font-weight: 500; }
 .power-meta .push { color: var(--hint); }
+#powerCard .h-sub { white-space: normal; }

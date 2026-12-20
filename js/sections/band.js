@@ -49,7 +49,7 @@ const clock = mins => `${Math.floor(mins / 60)}:${String(Math.round(mins % 60)).
 // home tile: steps big, the last sleep under it, a bar to the steps goal
 function renderCard(d) {
   const a = d.activity;
-  const sub = d.sleeping ? `спиш з ${d.sleeping}` : [a && "кроків", a?.slept && `сон ${clock(a.slept)}`].filter(Boolean).join(" · ");
+  const sub = d.sleeping ? `спиш з ${d.sleeping}` : [a && `кроків з ${num(a.goal)}`, a?.slept && `сон ${clock(a.slept)}`].filter(Boolean).join(" · ");
   $("#bandCard").innerHTML = `<div class="tile-label">Браслет</div>
     <div class="tile-num">${a ? num(a.steps) : "—"}</div><div class="tile-sub">${esc(sub || "кроки, сон, зміни")}</div>
     ${a ? `<div class="bar"><i class="good" style="width:${Math.min(100, 100 * a.steps / a.goal)}%"></i></div>` : ""}`;
@@ -91,7 +91,7 @@ function activityCard(a, d) {
       <div class="act-side"><span class="muted">км</span><b>${String(a.km).replace(".", ",")}</b></div>
       ${rings(a, 150, num(a.steps), left ? `ще ${num(left)}` : "ціль є")}
       <div class="act-side"><span class="muted">ккал</span><b>${num(a.kcal)}</b></div></div>
-    <div class="center muted">ціль ${num(a.goal)} кроків · кільце всередині — сон до 8 год</div>
+    <div class="center muted">ціль ${num(a.goal)} кроків</div>
     ${chips ? `<div class="act-chips">${chips}</div>` : ""}</div>`;
 }
 
@@ -126,7 +126,8 @@ function stateCard(d) {
 function shiftCard(d) {
   const debt = d.debt ? (d.debt.min ? `Недосип за ${d.debt.days} дн. з браслета: ${hm(d.debt.min)}` : "За тиждень висипаєшся") : "";
   const body = d.advice || (d.next ? "Підкажу, коли лягати, ближче до зміни." : Object.keys(d.shifts).length ? "Найближчими днями змін немає." : "Познач зміни в календарі нижче — бот підкаже, коли лягати.");
-  return `<div class="card"><div class="line"><span>Сон під зміни</span><span class="muted push">${esc(d.next || "")}</span></div>
+  const next = d.next && !body.includes(d.next) ? d.next : "";  // the advice already names the shift
+  return `<div class="card"><div class="line"><span>Сон під зміни</span><span class="muted push">${esc(next)}</span></div>
     <div class="gap">${esc(body)}</div>${debt ? `<div class="muted gap">${esc(debt)}</div>` : ""}</div>`;
 }
 
@@ -175,7 +176,7 @@ function calendar(d) {
     <div class="cal">${week}${cells.join("")}</div>
     <div class="legend cal-legend"><span><b class="ldot work"></b>зміна</span><span>${icon("moon", 12)}нічна</span>
       <span><b class="x">+1</b>допка, год</span></div>
-    ${selected ? editor(d) : `<div class="muted gap">Тапни день, щоб змінити. Графік на місяць — CSV з таблиці infocus у чат бота, допку — «допка 21.12 9-21».</div>`}</div>`;
+    ${selected ? editor(d) : `<div class="muted gap">Тапни день, щоб змінити. Місяць — CSV з infocus у чат, допка — «допка 21.12 9-21».</div>`}</div>`;
 }
 
 // the selected day: the main shift from the usual ones or own hours, extra hours added or removed
@@ -211,9 +212,7 @@ function render(d) {
   busy(scr, false);
   $("[data-note]", scr).textContent = d.sleep ? `Mi Fitness · ${d.sleep.upd}` : "";
   const body = $("[data-body]", scr);
-  body.innerHTML = activityCard(d.activity, d) + stateCard(d) + stepsCard(d.activity) + shiftCard(d) + week(d) + calendar(d) + lastSleep(d)
-    + `<div class="muted center">«Сплю» (кнопка біля пульсу або слово в чаті): лампа гасне, ноут в Еко, бот мовчить до ранку.
-      Забудеш — вночі бот сам приглушиться, коли ноут 40 хв без руху. Прокидання бачить за браслетом.</div>`;
+  body.innerHTML = activityCard(d.activity, d) + stateCard(d) + stepsCard(d.activity) + shiftCard(d) + week(d) + calendar(d) + lastSleep(d);
   const mode = $("[data-mode]", body);
   if (mode) mode.onclick = e => {
     const cmd = e.currentTarget.dataset.mode;

@@ -7,7 +7,7 @@ import { haptic } from "../tg.js";
 
 const scr = screen("food", "Їжа", { refresh: () => request("food-panel") });
 const body = $("[data-body]", scr);
-const TABS = [["stock", "Запаси"], ["cook", "Приготувати"], ["shop", "Купити"], ["receipt", "Чек"], ["log", "Історія"]];
+const TABS = [["stock", "Запаси"], ["cook", "Готувати"], ["shop", "Купити"], ["receipt", "Чек"], ["log", "Історія"]];
 
 let data = null;
 let tab = "stock";
@@ -25,7 +25,8 @@ function soon(it) {
 
 function cardSub() {
   const n = data.items.length, first = data.items.filter(i => i.days != null && i.days <= 2).length;
-  $("[data-sub]", $("#foodCard")).textContent = `${n} позицій${first ? ` · ${first} з'їсти першим` : ""}`;
+  const word = n % 10 === 1 && n % 100 !== 11 ? "позиція" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "позиції" : "позицій";
+  $("[data-sub]", $("#foodCard")).textContent = `${n} ${word}${first ? ` · з'їсти першим: ${first}` : ""}`;
 }
 
 function take(d) {
@@ -44,7 +45,7 @@ function stock() {
   const units = data.units.map(u => `<option>${u}</option>`).join("");
   const rows = data.items.map(it => `<div class="food-row-wrap ${editing === it.k ? "open" : ""}" data-k="${esc(it.k)}">
     <div class="food-row">
-      <div class="grow" data-edit><div class="food-name">${esc(it.k)}</div><div class="food-qty">${qtyText(it)} ${soon(it)}${it.note ? ` · ${esc(it.note)}` : ""}</div></div>
+      <div class="grow" data-edit><div class="food-name">${esc(it.k)}</div><div class="food-qty">${[qtyText(it), soon(it)].filter(Boolean).join(" · ")}${it.note ? ` · ${esc(it.note)}` : ""}</div></div>
       ${it.qty != null ? `<button class="food-step" data-adj="-${it.step}" aria-label="Менше">${icon("minus", 16)}</button>
       <button class="food-step" data-adj="${it.step}" aria-label="Більше">${icon("plus", 16)}</button>` : `<button class="food-step" data-eat aria-label="З'їв">${icon("check", 16)}</button>`}
     </div>
@@ -84,8 +85,8 @@ function shop() {
 }
 
 function receipt() {
-  return `<div class="card"><div class="title">Чек (будь-який магазин)</div>
-    <div class="muted" style="margin:6px 0 10px">Встав текст чека: рядки на кшталт «Яйця 10шт 54.59» або «Грудинка 0.380 x 539.00 204.82». Невпізнане покажу окремо. Фото чека можна просто кинути Claude в чат.</div>
+  return `<div class="card"><div class="title">Чек</div>
+    <div class="muted" style="margin:6px 0 10px">Рядки як «Яйця 10шт 54.59». Невпізнане покажу окремо.</div>
     <textarea class="food-text" id="rText" placeholder="Текст чека">${esc(draft.receipt)}</textarea>
     <button class="main" id="rGo" style="margin-top:10px">Додати в запаси</button><div class="food-msg" id="foodMsg"></div></div>`;
 }

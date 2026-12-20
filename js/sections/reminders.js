@@ -29,9 +29,9 @@ export function mount(home) {
     ${head("bell", "Нагадування", "", `<button class="link" id="remList">Мої${icon("chevron", 16)}</button>`, "pink")}
     <div class="ask"><input type="text" id="what" placeholder="Що нагадати?" enterkeyhint="send">
       <button id="remind" aria-label="Нагадати">${icon("arrowUp", 20)}</button></div>
-    <div class="chips gap">
+    <div class="chips gap one-row">
       ${SOON.map(s => `<button data-in="${s}" class="${s === "30 хв" ? "on" : ""}">${s}</button>`).join("")}
-      <button data-in="">${icon("calendar", 15)} дата</button>
+      <button data-in="" aria-label="Дата">${icon("calendar", 16)}</button>
     </div>
     <div class="gap" id="atBox" hidden></div>
     <button class="link fold gap" id="repeatFold">${icon("chevron", 14)}<span id="repeatText"></span></button>

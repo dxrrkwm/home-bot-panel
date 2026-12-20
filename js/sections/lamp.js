@@ -69,6 +69,7 @@ function show(s) {
   $("#lampSwitch").classList.toggle("on", lampOn);
   $(".ico", root).className = `ico ${lampOn ? "amber" : ""}`;
   glow(s);
+  root.classList.toggle("down", Boolean(s.error));  // controls do nothing while the lamp is unreachable
   if (s.error) return;
   $("#bright").value = s.bright;
   if (s.ct) $("#ct").value = s.ct;

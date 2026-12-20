@@ -116,7 +116,7 @@ function render() {
   body.innerHTML = `
     <div class="card">
       <div class="line"><span>Зарплата від</span><span class="muted push">без вказаної ЗП теж показую</span></div>
-      <div class="chips gap">${chips}</div></div>
+      <div class="chips gap one-row">${chips}</div></div>
     ${items.map(job).join("") || `<div class="card empty"><div class="h-title">Нових вакансій нема</div>
       <div class="muted">Перевіряю сам кілька разів на день. Можна знизити поріг ЗП або оновити зараз.</div></div>`}
     ${d.applied.length ? `<h2 class="jobs-h">Відгуки</h2><div class="card">${d.applied.map(applied).join("")}</div>` : ""}
