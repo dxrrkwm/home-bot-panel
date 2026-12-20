@@ -18,7 +18,7 @@
 .food-row-wrap.open .food-edit { display: grid; }
 .food-edit .full { grid-column: 1 / -1; }
 .food-edit .acts { grid-column: 1 / -1; display: flex; gap: 6px; }
-.food-edit .acts button { flex: 1; padding: 10px 4px; }
+.food-edit .acts button { flex: 1; min-height: 44px; padding: 0 8px; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .food-dish { padding: 12px 0; border-top: 1px solid var(--line); }
 .food-dish:first-child { border: 0; }
 .food-dish .line { align-items: center; }

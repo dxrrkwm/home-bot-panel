@@ -2,7 +2,7 @@
 // The hub keeps the one copy (pantry.json); here every tap is a command and the bot answers with the full state.
 import { request, on, last, ready, connected } from "../bus.js";
 import { icon } from "../icons.js";
-import { $, $$, esc, loading, screen, open, toast, head } from "../ui.js";
+import { $, $$, esc, loading, screen, open, toast, head, busy } from "../ui.js";
 import { haptic } from "../tg.js";
 
 const scr = screen("food", "Їжа", { refresh: () => request("food-panel") });
@@ -31,6 +31,7 @@ function cardSub() {
 
 function take(d) {
   data = d;
+  busy(scr, false);
   cardSub();
   render();
   if (d.msg) $("#foodMsg") ? ($("#foodMsg").textContent = d.msg) : toast(d.msg.split("\n")[0]);
@@ -50,6 +51,7 @@ function stock() {
       <button class="food-step" data-adj="${it.step}" aria-label="Більше">${icon("plus", 16)}</button>` : `<button class="food-step" data-eat aria-label="З'їв">${icon("check", 16)}</button>`}
     </div>
     <div class="food-edit">
+      <input type="text" data-f="name" placeholder="назва" value="${esc(it.k)}" class="full" enterkeyhint="done">
       <input type="text" inputmode="decimal" data-f="qty" placeholder="к-сть" value="${it.qty ?? ""}">
       <select data-f="unit">${data.units.map(u => `<option ${u === it.unit ? "selected" : ""}>${u}</option>`).join("")}${data.units.includes(it.unit) ? "" : `<option selected>${esc(it.unit)}</option>`}</select>
       <input type="text" data-f="exp" placeholder="придатне до (РРРР-ММ-ДД або +5)" value="${esc(it.exp)}" class="full">
@@ -125,7 +127,7 @@ function wire() {
     $("[data-eat]", w)?.addEventListener("click", () => { data.items = data.items.filter(i => i.k !== k); render(); act({ a: "eat", name: k }); });
     $("[data-save]", w)?.addEventListener("click", () => {
       const f = n => $(`[data-f=${n}]`, w).value.trim();
-      act({ a: "set", name: k, qty: f("qty") === "" ? -1 : num(f("qty")), unit: f("unit"), exp: f("exp").startsWith("+") ? new Date(Date.now() + parseInt(f("exp")) * 864e5).toISOString().slice(0, 10) : f("exp"), note: f("note") });
+      act({ a: "set", name: k, rename: f("name").toLowerCase(), qty: f("qty") === "" ? -1 : num(f("qty")), unit: f("unit"), exp: f("exp").startsWith("+") ? new Date(Date.now() + parseInt(f("exp")) * 864e5).toISOString().slice(0, 10) : f("exp"), note: f("note") });
       editing = null; toast("Збережено");
     });
     $("[data-del]", w)?.addEventListener("click", () => { data.items = data.items.filter(i => i.k !== k); editing = null; render(); act({ a: "del", name: k }); });
@@ -133,7 +135,12 @@ function wire() {
   $("#fAdd")?.addEventListener("click", () => {
     const name = $("#fName").value.trim();
     if (!name) return;
-    act({ a: "add", name, qty: num($("#fQty").value), unit: $("#fUnit").value });
+    const qty = num($("#fQty").value), unit = $("#fUnit").value;
+    const key = name.toLowerCase(), have = data.items.find(i => i.k === key);
+    if (have && qty != null && have.qty != null) have.qty += qty;
+    else if (!have) data.items.unshift({ k: key, qty, unit: unit || "", exp: "", days: null, note: "", step: 1 });
+    act({ a: "add", name, qty, unit });
+    render();
     $("#fName").value = $("#fQty").value = ""; haptic();
   });
   $("#fName")?.addEventListener("keydown", e => e.key === "Enter" && $("#fAdd").click());
