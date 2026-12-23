@@ -164,7 +164,7 @@ input::placeholder, textarea::placeholder { color: var(--hint); }
            background: rgba(255, 138, 128, .1); color: #ffc1ba; font-size: 13px; }
 #offline::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
 
-#toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 16px) scale(.96); opacity: 0; max-width: 90%;
+#toast { position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translate(-50%, 16px) scale(.96); opacity: 0; max-width: 90%;
          background: var(--raised); color: var(--text); border: 1px solid var(--line); padding: 11px 16px; border-radius: 16px;
          font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); pointer-events: none;
          transition: transform .3s var(--ease-out), opacity .2s; }
