@@ -1,12 +1,14 @@
 // panel <-> bot: mqtt on a public broker (no daily limits, the broker keeps the last state),
 // ntfy.sh when mqtt is not reachable. Everything is sealed with the key from the button url.
 import { tg, haptic } from "./tg.js";
-import { seal, unseal } from "./seal.js";
+import { seal, unseal, derive } from "./seal.js";
 
 const params = new URLSearchParams(location.search);
 export const topic = params.get("t");
 const key = params.get("k");
 export const connected = Boolean(topic && key);
+// pairs the Lavekha app: its key opens only the schedule, not the commands
+export const appCode = async () => `lavekha:${topic}:${await derive(key, "lavekha")}`;
 
 const BROKER = "wss://broker.hivemq.com:8884/mqtt";
 const MQTT_WAIT_MS = 6000;

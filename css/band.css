@@ -20,16 +20,11 @@
 .x { color: var(--blue); font-weight: 600; }
 .cal-day .h.x { color: var(--blue); }
 .cal-day.today { outline: 1.5px solid var(--hint); }
-.cal-day.sel { outline: 2px solid var(--good); }
 .cal-legend { justify-content: center; }
 .cal-legend .icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .cal-legend .x { margin-right: 3px; font-size: 11px; }
-.cal-edit { border-top: 1px solid var(--btn); padding-top: 10px; }
-.cal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#appCode { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .chip { padding: 7px 10px; font-size: 13px; border-radius: 999px; }
-.cal-edit .chip.on { background: rgba(121, 217, 138, .25); color: var(--good); font-weight: 600; }
-.chip.x { background: rgba(159, 208, 242, .16); }
-.own select { background: var(--btn); color: var(--text); border: 0; border-radius: 8px; padding: 6px; font: inherit; }
 
 /* steps and sleep rings */
 .rings .track { fill: none; stroke: var(--btn); stroke-width: 10; }

@@ -3,7 +3,7 @@
 import { request, on, last, ready, connected } from "../bus.js";
 import { icon } from "../icons.js";
 import { tg, haptic, confirm } from "../tg.js";
-import { $, $$, esc, loading, screen, open, isOpen, toast, busy, head } from "../ui.js";
+import { $, $$, esc, loading, screen, open, isOpen, toast, copy, busy, head } from "../ui.js";
 
 const PAY = [500, 600, 700, 800, 1000];
 
@@ -137,21 +137,6 @@ function leave(id) {
   el.addEventListener("animationend", () => { el.remove(); if (!queue(data).length) render(); }, { once: true });
 }
 
-async function copy(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const t = document.createElement("textarea");
-    t.value = text;
-    document.body.append(t);
-    t.select();
-    document.execCommand("copy");
-    t.remove();
-  }
-  haptic("success");
-  toast("Лист скопійовано");
-}
-
 function wire() {
   $$("[data-pay]", body).forEach(b => b.onclick = () => {
     const n = Number(b.dataset.pay);
@@ -171,8 +156,8 @@ function wire() {
       el.classList.add("open");
       haptic();
     };
-    $("[data-copy]", el).onclick = () => copy(j.letter);
-    $("[data-link]", el).onclick = () => { copy(j.letter); tg.openLink(j.url); };
+    $("[data-copy]", el).onclick = () => copy(j.letter, "Лист скопійовано");
+    $("[data-link]", el).onclick = () => { copy(j.letter, "Лист скопійовано"); tg.openLink(j.url); };
     $("[data-done]", el).onclick = () => {
       act(`a:${id}`);
       data.applied.unshift({ id, company: j.company, title: j.title, url: j.url, date: new Date().toLocaleDateString("uk-UA", { day: "2-digit", month: "2-digit" }) });

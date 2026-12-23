@@ -17,6 +17,12 @@ async function macOf(key) {
   return async data => new Uint8Array(await crypto.subtle.sign("HMAC", k, data));
 }
 
+// a key of its own for another app, the panel key can not be read back from it
+export async function derive(key, name) {
+  const mac = await macOf(key);
+  return btoa(String.fromCharCode(...await mac(new TextEncoder().encode(name)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 async function xor(mac, nonce, data) {
   const out = new Uint8Array(data.length);
   for (let i = 0; i * 32 < data.length; i++) {

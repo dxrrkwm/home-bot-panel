@@ -17,6 +17,21 @@ export function toast(text, error = false) {
   toast.timer = setTimeout(() => el.classList.remove("show"), error ? 3500 : 2200);
 }
 
+export async function copy(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text;
+    document.body.append(t);
+    t.select();
+    document.execCommand("copy");
+    t.remove();
+  }
+  haptic("success");
+  toast(done);
+}
+
 export function card(title, body, extra = "") {
   return `<div class="card" ${extra}><div class="title">${title}</div>${body}</div>`;
 }

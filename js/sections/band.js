@@ -1,6 +1,6 @@
-import { request, send, on, last, ready, connected } from "../bus.js";
+import { request, send, on, last, ready, connected, appCode } from "../bus.js";
 import { icon } from "../icons.js";
-import { $, $$, esc, loading, screen, open, isOpen, toast, busy, head } from "../ui.js";
+import { $, $$, esc, loading, screen, open, isOpen, toast, copy, busy, head } from "../ui.js";
 import { hm, openSleep } from "./sleep.js";
 
 // the band as a remote: "сплю" / "встав" (also as quick replies on the band), bedtime for the shifts,
@@ -9,7 +9,6 @@ const scr = screen("band", "Браслет", { refresh: () => request("band-pane
 const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
 let data = null;
 let month = null;  // first day of the month shown in the calendar
-let selected = null;  // the date being edited
 
 async function openBand() {
   if (!connected) return toast("Відкрий панель з кнопки бота");
@@ -125,7 +124,7 @@ function stateCard(d) {
 
 function shiftCard(d) {
   const debt = d.debt ? (d.debt.min ? `Недосип за ${d.debt.days} дн. з браслета: ${hm(d.debt.min)}` : "За тиждень висипаєшся") : "";
-  const body = d.advice || (d.next ? "Підкажу, коли лягати, ближче до зміни." : Object.keys(d.shifts).length ? "Найближчими днями змін немає." : "Познач зміни в календарі нижче — бот підкаже, коли лягати.");
+  const body = d.advice || (d.next ? "Підкажу, коли лягати, ближче до зміни." : Object.keys(d.shifts).length ? "Найближчими днями змін немає." : "Додай зміни в Лавесі — бот підкаже, коли лягати.");
   const next = d.next && !body.includes(d.next) ? d.next : "";  // the advice already names the shift
   return `<div class="card"><div class="line"><span>Сон під зміни</span><span class="muted push">${esc(next)}</span></div>
     <div class="gap">${esc(body)}</div>${debt ? `<div class="muted gap">${esc(debt)}</div>` : ""}</div>`;
@@ -154,9 +153,9 @@ function cell(day, n, s, today) {
   const extra = s.extras?.length;
   const hours = s.main ? `<span class="h">${esc(s.main)}</span>` : extra ? `<span class="h x">${esc(s.extras[0])}</span>` : `<span class="h"></span>`;
   const plus = s.main && extra ? `<span class="x">+${s.extra_h}</span>` : "";
-  const cls = ["cal-day", s.main ? "work" : extra ? "extra" : "", day === today && "today", day === selected && "sel"].filter(Boolean).join(" ");
-  return `<button class="${cls}" data-day="${day}"><span class="n">${n}</span>${hours}
-    <span class="ic">${s.night ? icon("moon", 11) : ""}${plus}</span></button>`;
+  const cls = ["cal-day", s.main ? "work" : extra ? "extra" : "", day === today && "today"].filter(Boolean).join(" ");
+  return `<div class="${cls}"><span class="n">${n}</span>${hours}
+    <span class="ic">${s.night ? icon("moon", 11) : ""}${plus}</span></div>`;
 }
 
 function calendar(d) {
@@ -176,29 +175,8 @@ function calendar(d) {
     <div class="cal">${week}${cells.join("")}</div>
     <div class="legend cal-legend"><span><b class="ldot work"></b>зміна</span><span>${icon("moon", 12)}нічна</span>
       <span><b class="x">+1</b>допка, год</span></div>
-    ${selected ? editor(d) : `<div class="muted gap">Тапни день, щоб змінити. Місяць — CSV з infocus у чат, допка — «допка 21.12 9-21».</div>`}</div>`;
-}
-
-// the selected day: the main shift from the usual ones or own hours, extra hours added or removed
-const HOURS = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}:00</option>`).join("");
-let adding = null;  // "main" or "extra" while the own hours row is open
-
-function editor(d) {
-  const s = d.shifts[selected] || { extras: [] };
-  const [, m, n] = selected.split("-");
-  const chip = (hours, on) => `<button class="chip ${on ? "on" : ""}" data-main="${hours}">${hours}</button>`;
-  const usual = d.common.map(h => chip(h, s.main === h)).join("")
-    + (s.main && !d.common.includes(s.main) ? chip(s.main, true) : "")
-    + `<button class="chip ${s.main ? "" : "on"}" data-main="off">вихідний</button>`
-    + `<button class="chip" data-own="main">свої…</button>`;
-  const extras = (s.extras || []).map(h => `<button class="chip x" data-del="${h}">+${h} ✕</button>`).join("")
-    + `<button class="chip" data-own="extra">+ допка</button>`;
-  const own = adding ? `<div class="line gap own"><span class="muted">${adding === "main" ? "Зміна" : "Допка"} з</span>
-      <select id="ownFrom">${HOURS}</select><span class="muted">до</span><select id="ownTo">${HOURS}</select>
-      <button class="chip on" id="ownOk">OK</button></div>` : "";
-  return `<div class="cal-edit gap"><div class="line"><b>${n}.${m}</b><span class="muted push">тап по дню ще раз — закрити</span></div>
-    <div class="muted gap">Зміна</div><div class="cal-chips">${usual}</div>
-    <div class="muted gap">Допки</div><div class="cal-chips">${extras}</div>${own}</div>`;
+    <div class="muted gap">Графік змінюється в Лавесі, тут — копія для нагадувань.</div>
+    <button class="gap" id="appCode">${icon("copy", 16)} Код для Лавехи</button></div>`;
 }
 
 function lastSleep(d) {
@@ -219,46 +197,7 @@ function render(d) {
     e.currentTarget.disabled = true;
     send(cmd, answer => toast(answer.text.split("\n")[0]));
   };
-  $$("[data-day]", body).forEach(b => b.onclick = () => {
-    selected = selected === b.dataset.day ? null : b.dataset.day;
-    adding = null;
-    render(d);
-  });
-  const span = h => h.replace("–", "-");
-  const hoursOf = (a, b) => `${Number(a)}–${Number(b)}`;
-  const extraHours = list => list.reduce((n, h) => { const [a, b] = h.split("–").map(Number); return n + ((b - a + 24) % 24 || 24); }, 0);
-  const update = (patch, cmd) => {
-    const s = d.shifts[selected] || { extras: [] };
-    d.shifts[selected] = { ...s, ...patch };
-    d.shifts[selected].extra_h = extraHours(d.shifts[selected].extras || []);
-    adding = null;
-    request(cmd);
-    render(d);  // at once, the bot confirms with fresh data
-  };
-  $$("[data-main]", body).forEach(b => b.onclick = () => {
-    const h = b.dataset.main;
-    update({ main: h === "off" ? null : h, night: h !== "off" && Number(h.split("–")[1]) < Number(h.split("–")[0]) },
-      `shiftset:${selected}:${h === "off" ? "off" : span(h)}`);
-  });
-  $$("[data-del]", body).forEach(b => b.onclick = () => {
-    const h = b.dataset.del, s = d.shifts[selected];
-    update({ extras: s.extras.filter(x => x !== h) }, `extradel:${selected}:${span(h)}`);
-  });
-  $$("[data-own]", body).forEach(b => b.onclick = () => { adding = b.dataset.own; render(d); });
-  $("#ownOk", body)?.addEventListener("click", () => {
-    const h = hoursOf($("#ownFrom", body).value, $("#ownTo", body).value), s = d.shifts[selected] || { extras: [] };
-    if (adding === "main") {
-      update({ main: h, night: Number($("#ownTo", body).value) < Number($("#ownFrom", body).value) }, `shiftset:${selected}:${span(h)}`);
-    } else {
-      update({ extras: [...(s.extras || []), h] }, `extraadd:${selected}:${span(h)}`);
-    }
-  });
-  if (adding) {
-    // extra hours usually follow the shift (stayed late), own hours start as a usual day shift
-    const end = Number((d.shifts[selected]?.main || "9–21").split("–")[1]);
-    $("#ownFrom", body).value = adding === "main" ? 9 : end;
-    $("#ownTo", body).value = adding === "main" ? 21 : (end + 1) % 24;
-  }
+  $("#appCode", body).onclick = async () => copy(await appCode(), "Код скопійовано, встав його в Лавесі");
   $$("[data-month]", body).forEach(b => b.onclick = () => {
     month = new Date(month.getFullYear(), month.getMonth() + Number(b.dataset.month), 1, 12);
     render(d);
