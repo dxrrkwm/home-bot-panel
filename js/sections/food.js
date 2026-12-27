@@ -235,7 +235,7 @@ function render() {
   body.innerHTML = `<div class="food-tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>${({ today, home, buy, dishes })[tab]()}${u}`;
   for (const [id, value] of typed) if ($("#" + id)) $("#" + id).value = value;
   if (focus) $("#" + focus)?.focus();
-  if (lists) $(".food-lists", body).scrollLeft = lists;
+  if (lists && tab === "buy") $(".food-lists", body).scrollLeft = lists;
   wire();
 }
 
