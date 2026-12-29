@@ -4,14 +4,14 @@ import { request, on, last, ready, connected } from "../bus.js";
 import { icon } from "../icons.js";
 import { $, $$, esc, loading, screen, open, back, isOpen, toast, head, busy } from "../ui.js";
 import { haptic } from "../tg.js";
+import * as chef from "./chef.js";
 
-const scr = screen("food", "Їжа", { refresh: () => { request("food-panel"); request("food-book"); } });
+const scr = screen("food", "Їжа", { refresh: () => { request("food-panel"); request("food-book"); chef.refresh(); } });
 const dishScr = screen("dish", "Рецепт");
 const body = $("[data-body]", scr);
 const dishBody = $("[data-body]", dishScr);
 const TABS = [["today", "Сьогодні"], ["home", "Вдома"], ["buy", "Купити"], ["dishes", "Рецепти"]];
 const GROUPS = [["ready", "Готове"], ["cold", "Холодильник"], ["veg", "Овочі та фрукти"], ["dry", "Сухе й консерви"]];
-const FROM = { p: "щойно з плити", f: "з холодильника", m: "з морозилки, гріти 6–8 хв" };
 const TASK_DONE = { shop: "Закупився", cook: "Приготував", thaw: "Переставив", text: "Зроблено" };
 const EVENTS = { cooked: "приготував", eat: "з'їв", buy: "купив" };
 const READY = "готове: ", FROZEN = " (морозилка)";
@@ -110,15 +110,20 @@ function today() {
 }
 
 function plan() {
-  const days = data.days.filter(d => d.eat.length || d.shop);
+  const days = data.days.filter(d => d.label);  // an older bot has no labels
   if (!days.length) return "";
   const d = days[Math.min(day, days.length - 1)];
   const chips = days.map(x => `<button data-day="${days.indexOf(x)}" class="${x === d ? "on" : ""}">${wd(x.d)} ${+x.d.slice(8)}</button>`).join("");
-  const eat = d.eat.map(e => {
-    const have = data.items.filter(i => i.k.replace(FROZEN, "") === READY + recipe(e.r).short.toLowerCase()).reduce((s, i) => s + (i.qty || 0), 0);
-    return row(esc(recipe(e.r).name), have ? `є ${portions(have)}, ${FROM[e.how]}` : "ще не приготовано", icon("chevron", 18), `data-dish="${e.r}"`);
-  }).join("");
-  return `<div class="card"><div class="title">План</div><div class="chips one-row food-days">${chips}</div>${eat}
+  const line = (title, sub, id) => row(title, sub, recipe(id) ? icon("chevron", 18) : "", recipe(id) ? `data-dish="${esc(id)}"` : "");
+  const off = d.off == null ? "" : `<div class="food-qty">${d.off.length ? `<span class="soon">Без світла: ${d.off.map(esc).join(", ")}</span>` : "Світло за графіком є"}</div>`;
+  const m = d.meal, cold = m?.cold ? `без світла: ${esc(m.cold)}` : "";
+  const eat = !m ? "" : m.name ? line(`На зміні: ${esc(m.name)}`, [esc(m.from || ""), cold].filter(Boolean).join(" · "), m.r)
+    : line("На зміні: готового ще немає", cold || "купи щось, що не треба гріти");
+  const c = d.cook, time = c && `${c.from}–${c.to}`;
+  const cook = !c ? "" : c.r && recipe(c.r) ? line(`Приготувати: ${esc(recipe(c.r).short)}`, `${time}${c.shop ? ", після закупки" : ""}`, c.r)
+    : line(c.quick ? "Готувати не обов'язково" : "Час на готування", c.quick ? `якщо захочеш, щось швидке ${time}` : time);
+  return `<div class="card"><div class="title">План</div><div class="chips one-row food-days">${chips}</div>
+    <div class="food-day"><b>${esc(d.label)}</b>${off}</div>${eat}${d.heat ? `<p class="muted">${esc(d.heat)}</p>` : ""}${cook}
     ${d.pizza ? row("Піца", "увечері, замість готування") : ""}${d.snack ? `<p class="muted">Перекус: ${esc(d.snack)}</p>` : ""}</div>`;
 }
 
@@ -182,7 +187,7 @@ function dishes() {
   const line = c => row(esc(recipe(c.id).name), [esc(recipe(c.id).time), c.miss.length ? `<span class="soon">нема: ${esc(c.miss.join(", "))}</span>` : c.urgent ? `<span class="soon">з'їсти першим: ${esc(c.urgent.join(", "))}</span>` : ""].filter(Boolean).join(" · "),
     icon("chevron", 18), `data-dish="${esc(c.id)}"`);
   const can = data.can.filter(c => recipe(c.id));
-  return card("Можна зараз", can.filter(c => !c.miss.length).map(line).join(""), "З наявного нічого повного не виходить")
+  return chef.card() + card("Можна зараз", can.filter(c => !c.miss.length).map(line).join(""), "З наявного нічого повного не виходить")
     + card("Не вистачає одного", can.filter(c => c.miss.length === 1).map(line).join(""))
     + card("Решта", can.filter(c => c.miss.length > 1).map(line).join(""));
 }
@@ -209,7 +214,8 @@ function renderDish() {
     <div class="card"><div class="title">Продукти</div>${ing}${miss.length ? `<button class="wide gap" data-needall>Додати, чого бракує, у «Купити»</button>` : ""}</div>
     <div class="card"><ol class="food-steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>
     <div class="card">${step("p", "Порцій", dish.p)}${step("cold", "З них у морозилку", dish.cold)}
-      <div class="food-end"><button data-send>У Telegram</button><button class="main" data-cooked>Приготував</button></div></div>`;
+      <div class="food-end"><button data-send>У Telegram</button><button class="main" data-cooked>Приготував</button></div></div>
+    ${r.own ? `<button class="wide danger" data-forget>Прибрати з рецептів</button>` : ""}`;
   $$("[data-set]", dishBody).forEach(b => b.onclick = () => {
     const key = b.dataset.set;
     dish[key] = Math.max(key === "p" ? 1 : 0, Math.min(key === "p" ? 20 : dish.p, dish[key] + +b.dataset.d));
@@ -218,6 +224,7 @@ function renderDish() {
     renderDish();
   });
   $("[data-needall]", dishBody)?.addEventListener("click", () => act({ a: "need", name: r.short, names: miss }));
+  $("[data-forget]", dishBody)?.addEventListener("click", () => { act({ a: "recipe-del", id: dish.id }); back(); });
   $("[data-send]", dishBody).onclick = () => { request(`food-send:${dish.id}`); toast("Надсилаю в чат"); };
   $("[data-cooked]", dishBody).onclick = () => { act({ a: "cooked", dish: dish.id, portions: dish.p, freeze: dish.cold }); tab = "today"; back(); };
 }
@@ -225,7 +232,8 @@ function renderDish() {
 // ---- drawing ----
 function render() {
   if (!data || !book) return;
-  if (isOpen("dish")) return renderDish();
+  if (isOpen("dish")) renderDish();
+  if (isOpen("idea")) chef.renderIdea();
   const now = `${tab}/${editing}`;
   const typed = view === now ? $$("input[id], select[id], textarea[id]", body).map(e => [e.id, e.value]) : [];
   const focus = view === now && body.contains(document.activeElement) ? document.activeElement.id : "";
@@ -253,7 +261,11 @@ function wire() {
   tap("[data-golist]", d => { tab = "buy"; listId = d.golist; render(); window.scrollTo(0, 0); });
   wireHome();
   wireBuy();
+  chef.wire(body);
 }
+
+chef.setup({ act, row, portions, amount, cap, render, openSaved: id => recipe(id) ? openDish(id) : request("food-book"),
+  when: at => `${when(at.slice(0, 10))} ${at.slice(11, 16)}` });
 
 function wireHome() {
   $$(".food-row-wrap", body).forEach(w => {
@@ -331,6 +343,7 @@ function openFood() {
   open("food");
   if (data && book) render(); else body.innerHTML = `<div class="card">${loading}</div>`;
   request("food-panel");
+  chef.refresh();
   if (!book) request("food-book");
 }
 
@@ -339,6 +352,7 @@ export function mount(home_) {
   $("#foodCard").onclick = openFood;
   ready.then(async () => {
     const [cached, cachedBook] = await Promise.all([last("food", "48h").catch(() => null), last("foodbook", "48h").catch(() => null)]);
+    chef.restore();
     if (cachedBook && !book) book = cachedBook;
     if (cached?.book && !data) { data = cached; cardSub(); }
   });

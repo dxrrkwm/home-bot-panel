@@ -26,7 +26,9 @@
 
 .food-task { padding: 10px 0; border-top: 1px solid var(--line); }
 .food-task .chips { margin-top: 10px; }
-.food-days { margin: 2px 0 6px; }
+.food-days { margin: 2px 0 12px; }
+.food-day + .food-row { margin-top: 8px; }
+.chef-wish { width: 100%; box-sizing: border-box; min-height: 44px; margin-top: 10px; }
 .food-days button { padding: 0 6px; flex: 1; justify-content: center; }
 .food-lists { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px 10px; padding: 0 14px; }
 .food-lists button { flex: none; }
