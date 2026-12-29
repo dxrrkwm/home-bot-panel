@@ -9,6 +9,10 @@ const scr = screen("band", "Браслет", { refresh: () => request("band-pane
 const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
 let data = null;
 let month = null;  // first day of the month shown in the calendar
+let pick = null;   // days tapped in the calendar: { a, b }, a <= b
+// what kind of day it is, set here or in the chat; the short name goes into the cell
+const TYPES = [["vacation", "Відпустка", "відп."], ["unpaid", "За свій рахунок", "свій р."], ["sick", "Лікарняний", "лікар."], ["off", "Вихідний", "вих."]];
+const SHORT = Object.fromEntries(TYPES.map(([k, , s]) => [k, s]));
 
 async function openBand() {
   if (!connected) return toast("Відкрий панель з кнопки бота");
@@ -149,13 +153,46 @@ function week(d) {
 }
 
 // a month of shifts: green = the main shift with its hours, blue = extra hours, moon = night shift
-function cell(day, n, s, today) {
+function cell(day, n, s, today, type) {
   const extra = s.extras?.length;
-  const hours = s.main ? `<span class="h">${esc(s.main)}</span>` : extra ? `<span class="h x">${esc(s.extras[0])}</span>` : `<span class="h"></span>`;
+  const hours = s.main ? `<span class="h">${esc(s.main)}</span>` : extra ? `<span class="h x">${esc(s.extras[0])}</span>` : type ? mark(type) : `<span class="h"></span>`;
   const plus = s.main && extra ? `<span class="x">+${s.extra_h}</span>` : "";
-  const cls = ["cal-day", s.main ? "work" : extra ? "extra" : "", day === today && "today"].filter(Boolean).join(" ");
-  return `<div class="${cls}"><span class="n">${n}</span>${hours}
-    <span class="ic">${s.night ? icon("moon", 11) : ""}${plus}</span></div>`;
+  const on = pick && day >= pick.a && day <= pick.b;
+  const cls = ["cal-day", s.main ? "work" : extra ? "extra" : type ? "typed" : "", day === today && "today", on && "picked"].filter(Boolean).join(" ");
+  return `<button class="${cls}" data-pick="${day}" aria-pressed="${Boolean(on)}"><span class="n">${n}</span>${hours}
+    <span class="ic">${s.night ? icon("moon", 11) : ""}${plus}</span>${type && (s.main || extra) ? mark(type) : ""}</button>`;
+}
+
+const mark = type => `<span class="h t-${esc(type)}">${esc(SHORT[type] || "")}</span>`;
+
+// under the calendar: what the days are, for a tapped day or a range
+function typeBar(d) {
+  if (!pick) return `<div class="muted gap">Торкни день або перший і останній, щоб позначити відпустку чи вихідний. Години змін змінюються в Лавесі.</div>`;
+  const dm = day => `${day.slice(8)}.${day.slice(5, 7)}`;
+  const types = d.types || {};
+  let marked = false;
+  for (let day = pick.a; day <= pick.b; day = addDays(day, 1)) marked ||= Boolean(types[day]);
+  return `<div class="cal-types"><div class="line"><b>${pick.a === pick.b ? dm(pick.a) : `${dm(pick.a)} – ${dm(pick.b)}`}</b>
+      <button class="icon-btn push" data-unpick aria-label="Зняти вибір">${icon("x", 18)}</button></div>
+    <div class="cal-type-grid">${TYPES.map(([k, name]) => `<button data-type="${k}">${name}</button>`).join("")}</div>
+    ${marked ? `<button class="wide gap" data-type="clear">Прибрати позначку</button>` : ""}</div>`;
+}
+
+function wireCalendar(d, body) {
+  $$("[data-pick]", body).forEach(b => b.onclick = () => {
+    const day = b.dataset.pick;
+    if (!pick || pick.a !== pick.b) pick = { a: day, b: day };  // a third tap starts again
+    else if (day === pick.a) pick = null;
+    else pick = day < pick.a ? { a: day, b: pick.a } : { a: pick.a, b: day };
+    render(d);
+  });
+  $("[data-unpick]", body)?.addEventListener("click", () => { pick = null; render(d); });
+  $$("[data-type]", body).forEach(b => b.onclick = () => {
+    $$("[data-type]", body).forEach(x => x.disabled = true);
+    const cmd = `daytype:${b.dataset.type}:${pick.a}:${pick.b}`;
+    pick = null;
+    send(cmd, answer => { if (!/не вийшло/i.test(answer.text)) toast(answer.text); });
+  });
 }
 
 function calendar(d) {
@@ -166,7 +203,7 @@ function calendar(d) {
   const cells = Array.from({ length: lead }, () => "<span></span>");
   for (let n = 1; n <= days; n++) {
     const day = iso(new Date(first.getFullYear(), first.getMonth(), n));
-    cells.push(cell(day, n, d.shifts[day] || {}, d.today));
+    cells.push(cell(day, n, d.shifts[day] || {}, d.today, d.types?.[day]));
   }
   const week = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"].map(w => `<span class="muted">${w}</span>`).join("");
   return `<div class="card"><div class="line"><button class="icon-btn" data-month="-1">${icon("back", 18)}</button>
@@ -175,7 +212,8 @@ function calendar(d) {
     <div class="cal">${week}${cells.join("")}</div>
     <div class="legend cal-legend"><span><b class="ldot work"></b>зміна</span><span>${icon("moon", 12)}нічна</span>
       <span><b class="x">+1</b>допка, год</span></div>
-    <div class="muted gap">Графік змінюється в Лавесі, тут — копія для нагадувань.</div>
+    <div class="legend cal-legend">${TYPES.map(([k, name, s]) => `<span><b class="t-${k}">${s}</b> ${name.toLowerCase()}</span>`).join("")}</div>
+    ${typeBar(d)}
     <button class="gap" id="appCode">${icon("copy", 16)} Код для Лавехи</button></div>`;
 }
 
@@ -202,5 +240,6 @@ function render(d) {
     month = new Date(month.getFullYear(), month.getMonth() + Number(b.dataset.month), 1, 12);
     render(d);
   });
+  wireCalendar(d, body);
   $("#sleepMore")?.addEventListener("click", openSleep);
 }
