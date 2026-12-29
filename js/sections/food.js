@@ -120,7 +120,7 @@ function plan() {
   const eat = !m ? "" : m.name ? line(`На зміні: ${esc(m.name)}`, [esc(m.from || ""), cold].filter(Boolean).join(" · "), m.r)
     : line("На зміні: готового ще немає", cold || "купи щось, що не треба гріти");
   const c = d.cook, time = c && `${c.from}–${c.to}`;
-  const cook = !c ? (d.off?.length ? `<p class="muted">Готувати ніколи: немає часу зі світлом.</p>` : "") : c.r && recipe(c.r) ? line(`Приготувати: ${esc(recipe(c.r).short)}`, `${time}${c.shop ? ", після закупки" : ""}`, c.r)
+  const cook = !c ? (d.off?.length ? `<p class="muted">Часу зі світлом, щоб готувати, немає.</p>` : "") : c.r && recipe(c.r) ? line(`Приготувати: ${esc(recipe(c.r).short)}`, `${time}${c.shop ? ", після закупки" : ""}`, c.r)
     : line(c.quick ? "Готувати не обов'язково" : "Час на готування", c.quick ? `якщо захочеш, щось швидке ${time}` : time);
   return `<div class="card"><div class="title">План</div><div class="chips one-row food-days">${chips}</div>
     <div class="food-day"><b>${esc(d.label)}</b>${off}</div>${eat}${d.heat ? `<p class="muted">${esc(d.heat)}</p>` : ""}${cook}
