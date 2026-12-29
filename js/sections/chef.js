@@ -53,7 +53,7 @@ export function card() {
   const error = note || (!pending && state?.error) || "";
   const status = pending ? `<p class="muted" role="status">Claude на ноуті думає, до хвилини. Можна вийти, ідеї збережуться.</p>`
     : error ? `<p class="soon" role="status">${esc(food.cap(error))}</p>` : "";
-  return `<div class="card"><div class="title">Підібрати рецепти</div><div class="chips one-row">${chips}</div>
+  return `<div class="card"><div class="title">Підібрати рецепти</div><div class="chips chef-kinds">${chips}</div>
     <input type="text" id="cWish" class="chef-wish" maxlength="120" placeholder="Побажання, якщо є: щось азійське" enterkeyhint="done">
     <button class="main wide gap" data-chef ${pending ? "disabled" : ""}>${pending ? "Підбираю…" : "Підібрати"}</button>${status}</div>${ideas()}`;
 }

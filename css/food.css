@@ -72,3 +72,5 @@
 textarea.food-text { width: 100%; box-sizing: border-box; min-height: 150px; padding: 12px 14px; border-radius: var(--r-ctl); border: 0; outline: 0;
   background: var(--btn); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
 body:has(.food-undo) #toast { bottom: 84px; }
+.chef-kinds { display: grid; grid-template-columns: 1fr 1fr; }
+.chef-kinds button { justify-content: center; }
